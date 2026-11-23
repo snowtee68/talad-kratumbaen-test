@@ -2690,14 +2690,14 @@
     await loadPublicShops({reset:true,scroll});
   }
 
-  function shopCard(s, dashboard=false){
+  function shopCard(s, dashboard=false, context="public"){
     const category=s.category?.name||'ร้านค้า';
     const cover=s.cover_url?`<img src="${esc(s.cover_url)}" alt="${esc(s.name)}" loading="lazy" onerror="this.remove()">`:'';
     const rating=ratingForShop(s.id);
     const state=openState(s);
 
     if(dashboard){
-      const status=`<span class="status-pill ${s.status==='approved'?'approved':''}">${s.status==='approved'?'เผยแพร่แล้ว':s.status==='archived'?'ปิดใช้งาน (กู้คืนได้)':s.status==='rejected'?'ไม่อนุมัติ':'รอตรวจสอบ'}</span>`;
+      const status=`<span class="status-pill ${s.status==='approved'?'approved':''}">${s.status==='approved'?'เผยแพร่แล้ว':s.status==='archived'?'ปิดใช้งาน (กู้คืนได้)':s.status==='rejected'?(s.owner_cancelled?'ยกเลิกโดยผู้สมัคร':'ไม่อนุมัติ'):'รอตรวจสอบ'}</span>`;
       return `<article class="card" data-id="${esc(s.id)}">
         <div class="card-img">${cover}<span class="tag">${esc(category)}</span></div>
         <div class="card-body">
@@ -2705,7 +2705,8 @@
           <div class="rating-line"><span>${stars(rating.average)}</span><b>${rating.count?rating.average.toFixed(1):'ใหม่'}</b><small>${rating.count?`(${rating.count})`:'ยังไม่มีรีวิว'}</small></div>
           <p>${esc(s.description||'ร้านค้าในตลาดกระทุ่มแบน')}</p>
           <div class="community-actions"><button data-action="details">ดูรายละเอียด</button><button data-action="seller-reviews">💬 รีวิวลูกค้า</button>${favoriteButton(s.id)}</div>
-          <div class="admin-actions"><button data-action="edit">แก้ไขร้าน</button><button class="manage-promo-btn" data-action="manage-promotions">⚙️ จัดการโปรโมชั่น</button><button data-action="promotion">+ เพิ่มโปรโมชั่น</button>${profile?.role==='admin'&&['pending','rejected'].includes(s.status)?'<button data-action="approve">อนุมัติ</button>':''}${profile?.role==='admin'?`${s.status==='approved'&&s.delivery_access_known?`<button class="${s.delivery_access_enabled?'delivery-access-on':'delivery-access-off'}" data-action="admin-delivery-toggle" data-enabled="${s.delivery_access_enabled?'true':'false'}">${s.delivery_access_enabled?'🟢 Delivery เปิด':'⚪ Delivery ปิด'}</button>`:''}<button data-action="feature">${s.featured?'ยกเลิกแนะนำ':'แนะนำร้าน'}</button>${s.status==='approved'?'<button type="button" class="danger" data-action="archive-shop">🗃️ ปิดใช้งานร้าน</button>':''}${s.status==='archived'?'<button type="button" class="secondary" data-action="restore-shop">↩️ กู้คืนร้าน</button>':''}${s.status==='pending'?'<button data-action="reject">ไม่อนุมัติ</button>':''}`:''}</div>
+          ${context==='mine'?`<div class="admin-actions">${s.status==='pending'?'<button type="button" class="danger" data-action="owner-cancel-pending">ยกเลิกคำขอสมัครร้าน</button>':'<button type="button" class="secondary" data-action="owner-hide-shop">ซ่อนร้านจากรายการ</button>'}</div>`:''}
+          <div class="admin-actions"><button data-action="edit">แก้ไขร้าน</button><button class="manage-promo-btn" data-action="manage-promotions">⚙️ จัดการโปรโมชั่น</button><button data-action="promotion">+ เพิ่มโปรโมชั่น</button>${context==='admin'&&profile?.role==='admin'&&['pending','rejected'].includes(s.status)?'<button data-action="approve">อนุมัติ</button>':''}${context==='admin'&&profile?.role==='admin'?`${s.status==='approved'&&s.delivery_access_known?`<button class="${s.delivery_access_enabled?'delivery-access-on':'delivery-access-off'}" data-action="admin-delivery-toggle" data-enabled="${s.delivery_access_enabled?'true':'false'}">${s.delivery_access_enabled?'🟢 Delivery เปิด':'⚪ Delivery ปิด'}</button>`:''}<button data-action="feature">${s.featured?'ยกเลิกแนะนำ':'แนะนำร้าน'}</button>${s.status==='approved'?'<button type="button" class="danger" data-action="archive-shop">🗃️ ปิดใช้งานร้าน</button>':''}${s.status==='archived'?'<button type="button" class="secondary" data-action="restore-shop">↩️ กู้คืนร้าน</button>':''}${s.status==='pending'?'<button data-action="reject">ไม่อนุมัติ</button>':''}`:''}</div>
         </div>
       </article>`;
     }
@@ -3384,7 +3385,7 @@
       const badge=btn.querySelector('[data-admin-shop-tab-count]');
       if(badge)badge.textContent=String(counts[key]||0);
     });
-    if(adminAllGrid)adminAllGrid.innerHTML=all.length?all.map(s=>shopCard(s,true)).join(''):`<p>${query?'ไม่พบร้านที่ตรงกับคำค้นในสถานะนี้':'ไม่มีร้านในสถานะนี้'}</p>`;
+    if(adminAllGrid)adminAllGrid.innerHTML=all.length?all.map(s=>shopCard(s,true,'admin')).join(''):`<p>${query?'ไม่พบร้านที่ตรงกับคำค้นในสถานะนี้':'ไม่มีร้านในสถานะนี้'}</p>`;
     const tabName=adminShopTabLabels[adminShopTab]||'ร้านค้า';
     if(status)status.textContent=`${tabName} ${all.length}${query?` จาก ${counts[adminShopTab]||0}`:''} ร้าน • เลือกแท็บเพื่อดูสถานะอื่น`;
     if(clear)clear.classList.toggle('hidden',!query);
@@ -3485,11 +3486,68 @@
     loadAdminDeletionSummary().catch(()=>{});
   }
 
+  // Shop visibility is per owner, never a public publishing-status change.
+  // Rejected and owner-cancelled applications are automatically omitted from
+  // the active list; the owner can still review them in the hidden/history area.
+  let ownerShopPreferences=[];
+  function ownerShopPref(id){return ownerShopPreferences.find(x=>String(x.shop_id)===String(id));}
+  function ownerShopHidden(s){return s.status==='rejected'||Boolean(ownerShopPref(s.id)?.hidden_at);}
+  async function loadOwnerShopPrefs(){
+    const {data,error}=await db.from('market_shop_owner_preferences')
+      .select('shop_id,hidden_at,cancelled_at').eq('owner_id',session.user.id);
+    if(error)throw new Error('โหลดการตั้งค่าร้านไม่สำเร็จ: '+error.message+' (ต้องติดตั้ง SQL ในแพ็กเกจก่อน)');
+    ownerShopPreferences=data||[];
+  }
+  async function updateOwnerShopVisibility(id,action){
+    if(!db||!session)return alert('กรุณาเข้าสู่ระบบ');
+    const shop=ownerVisibleShopRows.find(x=>String(x.id)===String(id));
+    if(!shop||shop.owner_id!==session.user.id)return alert('ไม่มีสิทธิ์จัดการร้านนี้');
+    const isCancel=action==='cancel';
+    if(isCancel&&shop.status!=='pending')return alert('ยกเลิกคำขอได้เฉพาะร้านที่รออนุมัติ');
+    if(!isCancel&&action==='hide'&&shop.status==='pending')return alert('ร้านรออนุมัติต้องใช้ปุ่มยกเลิกคำขอ');
+    const message=isCancel
+      ?`ต้องการยกเลิกคำขอสมัครร้าน “${shop.name}” หรือไม่?\n\nร้านจะออกจากรายการรออนุมัติของ Admin และถูกซ่อนจากหน้าร้านของฉัน แต่ยังมีประวัติให้ตรวจสอบ` 
+      :action==='hide'?`ต้องการซ่อนร้าน “${shop.name}” จากรายการของคุณหรือไม่?\n\nร้านยังเปิดขายตามสถานะเดิม และสามารถนำกลับมาแสดงได้`:
+      `ต้องการนำร้าน “${shop.name}” กลับมาแสดงในร้านของฉันหรือไม่?`;
+    if(!confirm(message))return;
+    try{
+      const {error}=await db.rpc('market_owner_manage_shop_list',{
+        p_shop_id:id,p_action:action
+      });
+      if(error)throw error;
+      await loadDashboard();
+      if(isCancel){await loadShopIndex();await loadPublicShops({reset:true});}
+      showNotice(isCancel?'ยกเลิกคำขอและซ่อนร้านแล้ว':action==='hide'?'ซ่อนร้านแล้ว':'นำร้านกลับมาแสดงแล้ว');
+    }catch(e){alert('ดำเนินการไม่สำเร็จ: '+friendlyAuthError(e?.message||String(e)));}
+  }
+  let ownerVisibleShopRows=[];
+  function renderOwnerShopLists(){
+    const main=$('myShopGrid'),history=$('ownerHiddenShopsGrid'),wrapper=$('ownerHiddenShopsSection');
+    if(!main)return;
+    const active=ownerVisibleShopRows.filter(s=>!ownerShopHidden(s));
+    const hidden=ownerVisibleShopRows.filter(s=>ownerShopHidden(s));
+    main.innerHTML=active.length?active.map(s=>shopCard(s,true,'mine')).join(''):'<p>ไม่มีร้านในรายการหลัก</p>';
+    if(wrapper){
+      wrapper.classList.toggle('hidden',!hidden.length);
+      const count=$('ownerHiddenShopsCount');if(count)count.textContent=String(hidden.length);
+    }
+    if(history)history.innerHTML=hidden.map(s=>`<article class="card" data-id="${esc(s.id)}" style="padding:16px">
+      <h3>${esc(s.name)}</h3><p class="muted">${s.status==='rejected'?(ownerShopPref(s.id)?.cancelled_at?'ยกเลิกคำขอโดยเจ้าของ':'Admin ไม่อนุมัติ'):s.status==='approved'?'ร้านได้รับอนุมัติแล้ว (ซ่อนเฉพาะรายการของฉัน)':'สถานะ: '+esc(s.status)}</p>
+      ${s.status==='rejected'?'<small class="muted">เก็บไว้เป็นประวัติคำขอ ไม่สามารถนำคำขอที่ยกเลิกหรือถูกปฏิเสธกลับเข้าสู่สถานะรออนุมัติด้วยปุ่มนี้</small>':`<button type="button" class="secondary" data-action="owner-show-shop">นำกลับมาแสดง</button>`}
+    </article>`).join('');
+  }
   async function loadDashboard(){
     if(!db||!session)return;
     const {data:mine,error}=await db.from('market_shops').select('*, category:market_categories(id,name,icon)').eq('owner_id',session.user.id).order('created_at',{ascending:false});
     if(error) showNotice(error.message,true);
-    $('myShopGrid').innerHTML=(mine||[]).length?(mine||[]).map(s=>shopCard(s,true)).join(''):'<p>ยังไม่มีร้านในบัญชีนี้</p>';
+    ownerVisibleShopRows=mine||[];
+    try{await loadOwnerShopPrefs();renderOwnerShopLists();}
+    catch(preferenceError){
+      // Fail closed: never show private/rejected shops as active when settings fail.
+      ownerShopPreferences=[];
+      $('myShopGrid').innerHTML='<p>ไม่สามารถโหลดรายการร้านที่ซ่อนได้ กรุณาติดต่อผู้ดูแลเพื่อติดตั้ง SQL ก่อนใช้งานฟังก์ชันนี้</p>';
+      showNotice(preferenceError.message,true);
+    }
     const sellerDashboardMode=isSellerDashboardMode();
     $('adminPanel').classList.toggle('hidden',profile?.role!=='admin'||sellerDashboardMode);
     const dashboardTitle=$('dashboardTitle');
@@ -3498,16 +3556,19 @@
       ensureAdminControlCenter();
       loadAnalyticsDashboard(analyticsPeriod);
       loadRiderAdminPanel();
-      const [{data:pending,error:pendingError},{data:allShops,error:allShopsError},{data:deliveryAccess,error:deliveryAccessError}]=await Promise.all([
+      const [{data:pending,error:pendingError},{data:allShops,error:allShopsError},{data:deliveryAccess,error:deliveryAccessError},{data:ownerPrefs,error:ownerPrefsError}]=await Promise.all([
         db.from('market_shops').select('*, category:market_categories(id,name,icon)').eq('status','pending').order('created_at'),
         db.from('market_shops').select('*, category:market_categories(id,name,icon)').order('created_at',{ascending:false}),
-        db.rpc('market_admin_list_order_shop_access')
+        db.rpc('market_admin_list_order_shop_access'),
+        db.from('market_shop_owner_preferences').select('shop_id,cancelled_at')
       ]);
       if(pendingError)showNotice(pendingError.message,true);
       if(allShopsError)showNotice(allShopsError.message,true);
       if(deliveryAccessError)console.warn('Delivery access:',deliveryAccessError.message);
+      if(ownerPrefsError)console.warn('Shop preference audit:',ownerPrefsError.message);
+      const cancelledShopIds=new Set((ownerPrefs||[]).filter(x=>x.cancelled_at).map(x=>String(x.shop_id)));
       const accessMap=new Map((deliveryAccess||[]).map(x=>[String(x.shop_id),Boolean(x.enabled)]));
-      const withAccess=(allShops||[]).map(s=>({...s,delivery_access_known:true,delivery_access_enabled:accessMap.get(String(s.id))===true}));
+      const withAccess=(allShops||[]).map(s=>({...s,owner_cancelled:cancelledShopIds.has(String(s.id)),delivery_access_known:true,delivery_access_enabled:accessMap.get(String(s.id))===true}));
       adminPendingShops=(pending||[]).map(s=>({...s,delivery_access_known:true,delivery_access_enabled:false}));
       adminAllShops=withAccess;
       renderAdminShopLists();
@@ -4134,6 +4195,9 @@
       const card=ev.target.closest('.card[data-id]');
       const shopId=explicitShopId||card?.dataset.id;
       if(!action||!shopId)return;
+      if(action==='owner-cancel-pending'){updateOwnerShopVisibility(shopId,'cancel');return;}
+      if(action==='owner-hide-shop'){updateOwnerShopVisibility(shopId,'hide');return;}
+      if(action==='owner-show-shop'){updateOwnerShopVisibility(shopId,'show');return;}
       if(action==='favorite'){toggleFavorite(shopId);return;}
       if(action==='admin-delivery-toggle'){adminToggleDeliveryAccess(shopId,ev.target.dataset.enabled==='true');return;}
       if(action==='archive-shop'){setAdminShopArchived(shopId,true,ev.target);return;}
