@@ -1967,8 +1967,27 @@ if(e.target.closest('#showDeliveryFareInfoBtn'))return showDeliveryFareInfo(fals
       </section>`;
     if(focused||focusedOrder)setTimeout(()=>{customerFocusGroupId=null;customerFocusOrderId=null},2500);
   }
+
+  // KTB_SELLER_HIDDEN_ORDER_FILTER_V1
+  // Only filter shop SELECTION menus. Keep active-order notifications,
+  // direct order links, and server-side delivery handling unchanged.
+  async function getVisibleSellerShops(){
+    if(!session?.user?.id) return [];
+    const {data:shops,error:shopError}=await db.from('market_shops')
+      .select('id,name,status').eq('owner_id',session.user.id)
+      .order('created_at',{ascending:false});
+    if(shopError)throw shopError;
+    const {data:prefs,error:prefError}=await db.from('market_shop_owner_preferences')
+      .select('shop_id,hidden_at,cancelled_at').eq('owner_id',session.user.id);
+    if(prefError)throw new Error('ไม่สามารถตรวจสอบร้านที่ซ่อนได้: '+prefError.message);
+    const hiddenIds=new Set((prefs||[])
+      .filter(p=>Boolean(p.hidden_at)||Boolean(p.cancelled_at))
+      .map(p=>String(p.shop_id)));
+    return (shops||[]).filter(shop=>shop.status!=='rejected'&&!hiddenIds.has(String(shop.id)));
+  }
+
   async function renderSellerHub(box){
-    box.innerHTML='กำลังโหลด...';const {data:shops,error}=await db.from('market_shops').select('id,name,status').eq('owner_id',session.user.id).order('created_at',{ascending:false});if(error){box.innerHTML=esc(error.message);return}box.innerHTML=`<div class="mo-muted">เลือกแท็บร้านเพื่อจัดสินค้า QR รับเงิน และดูออเดอร์ที่ลูกค้าสั่งเข้ามา</div>${(shops||[]).map(s=>`<button class="seller-shop-card" style="display:block;width:100%;text-align:left;background:#fff;cursor:pointer" data-seller-shop="${s.id}"><b>🏪 ${esc(s.name)}</b><div class="mo-muted">สถานะร้าน: ${esc(s.status)}</div></button>`).join('')||'<p>บัญชีนี้ยังไม่มีร้าน</p>'}`;
+    box.innerHTML='กำลังโหลด...';let shops;try{shops=await getVisibleSellerShops()}catch(error){box.innerHTML=esc(error.message);return}box.innerHTML=`<div class="mo-muted">เลือกแท็บร้านเพื่อจัดสินค้า QR รับเงิน และดูออเดอร์ที่ลูกค้าสั่งเข้ามา</div>${(shops||[]).map(s=>`<button class="seller-shop-card" style="display:block;width:100%;text-align:left;background:#fff;cursor:pointer" data-seller-shop="${s.id}"><b>🏪 ${esc(s.name)}</b><div class="mo-muted">สถานะร้าน: ${esc(s.status)}</div></button>`).join('')||'<p>บัญชีนี้ยังไม่มีร้าน</p>'}`;
   }
 
   async function loadShopInsights(shopId){
@@ -2094,8 +2113,7 @@ if(e.target.closest('#showDeliveryFareInfoBtn'))return showDeliveryFareInfo(fals
 
   async function openSellerOrdersFromNav(){
     if(!session)return requireLogin();
-    const {data:shops,error}=await db.from('market_shops').select('id,name').eq('owner_id',session.user.id).order('created_at');
-    if(error)return alert(error.message);
+    let shops;try{shops=await getVisibleSellerShops()}catch(error){return alert(error.message)}
     if(!(shops||[]).length)return openAccountHub('customer');
     if(shops.length===1)return openSellerOrders(shops[0].id);
     openModal(`<h2 class="mo-title">🛍️ เลือกร้านเพื่อดูออเดอร์</h2>
@@ -2104,8 +2122,7 @@ if(e.target.closest('#showDeliveryFareInfoBtn'))return showDeliveryFareInfo(fals
 
   async function openOrdersRoleHub(){
     if(!session)return requireLogin();
-    const {data:shops,error}=await db.from('market_shops').select('id,name').eq('owner_id',session.user.id).order('created_at');
-    if(error)return alert(error.message);
+    let shops;try{shops=await getVisibleSellerShops()}catch(error){return alert(error.message)}
 
     // Normal customer: one tap goes straight to My Orders.
     if(!(shops||[]).length){
