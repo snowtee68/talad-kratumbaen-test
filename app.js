@@ -2897,13 +2897,41 @@
         is_active:true,
         updated_at:new Date().toISOString()
       };
-      const {error}=await db.from('market_native_push_tokens')
+      // When an Android device switches from one account to another, an existing
+      // fcm_token row may belong to the previous account. Ordinary RLS blocks
+      // cross-account UPSERT, so only the authenticated server-side RPC may
+      // rebind that exact token (never transfer tokens through admin SQL).
+      const intendedUserId=payload.user_id;
+      const {data:authData,error:authError}=await db.auth.getSession();
+      if(authError||authData?.session?.user?.id!==intendedUserId){
+        return {ok:false,reason:'session_changed'};
+      }
+      const {error:upsertError}=await db.from('market_native_push_tokens')
         .upsert(payload,{onConflict:'fcm_token'});
-      if(error)throw error;
-      nativePushLastSyncAt=now;
+      if(upsertError){
+        console.warn('[NativePush] direct token sync failed; checking server-side rebind',{
+          code:upsertError.code,message:upsertError.message
+        });
+        // This function is purpose-built for account switching. It obtains the
+        // target user ID from auth.uid(), NOT from a client-supplied user_id.
+        const {data:rebound,error:rebindError}=await db.rpc('market_claim_my_native_push_token',{
+          p_fcm_token:current,
+          p_platform:'android',
+          p_app_id:payload.app_id,
+          p_device_name:payload.device_name
+        });
+        if(rebindError)throw new Error(`Token sync: ${upsertError.message}; secure rebind: ${rebindError.message}`);
+        if(rebound?.ok!==true)throw new Error('Server-side native token binding did not succeed');
+      }
+      const {data:afterAuth}=await db.auth.getSession();
+      if(afterAuth?.session?.user?.id!==intendedUserId){
+        // This registration belongs to an earlier login. Never mark it cached.
+        return {ok:false,reason:'session_changed'};
+      }
+      nativePushLastSyncAt=Date.now();
       nativePushLastSyncedToken=current;
-      nativePushLastSyncedUserId=session.user.id;
-      console.log('[NativePush] token synced/activated for signed-in user');
+      nativePushLastSyncedUserId=intendedUserId;
+      console.log('[NativePush] token synced for current signed-in user');
       return {ok:true,reason:'synced',token:current};
     }catch(err){
       console.warn('[NativePush] token sync failed',err);
@@ -2919,6 +2947,7 @@
         if(typeof window.marketNativeEnsurePushRegistration==='function'){
           const state=await window.marketNativeEnsurePushRegistration({force,requestPermission});
           if(state?.reason==='permission_denied')return state;
+          if(state?.ok===false&&!window.marketNativeFcmToken)return state;
           // Give the bridge registration callback a brief moment to refresh the token.
           await new Promise(resolve=>setTimeout(resolve,200));
         }
