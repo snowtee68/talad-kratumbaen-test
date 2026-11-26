@@ -271,6 +271,28 @@ body:not(.guest-session) .site-header #guestSignUpBtn{display:none!important}
   .ktb-facebook-banner-link svg{width:17px;height:17px}
 }
 </style>
+<style id="ktbCommunityVoiceBannerButtonStyle">
+/* Community feedback link: mirrors the Facebook pill on the opposite banner corner. */
+.ktb-community-voice-banner-link{
+  position:absolute;left:clamp(10px,2vw,22px);bottom:clamp(10px,2vw,22px);
+  z-index:2;display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  box-sizing:border-box;min-height:44px;padding:10px 15px;
+  border:2px solid #fff;border-radius:999px;
+  background:#a7192c;color:#fff!important;text-decoration:none!important;
+  font:800 clamp(12px,2.6vw,16px)/1.2 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;
+  box-shadow:0 3px 12px rgba(0,0,0,.32);
+  max-width:calc(50% - 12px);text-align:center;
+}
+.ktb-community-voice-banner-link:hover,.ktb-community-voice-banner-link:focus-visible{background:#861123}
+.ktb-community-voice-banner-link:focus-visible{outline:3px solid #ffcb4c;outline-offset:3px}
+.ktb-community-voice-banner-link .ktb-community-voice-icon{font-size:20px;line-height:1;flex:none}
+@media(max-width:420px){
+  .ktb-community-voice-banner-link{left:8px;bottom:8px;padding:8px 9px;gap:5px;min-height:40px;font-size:12px;max-width:calc(50% - 8px)}
+  .ktb-community-voice-banner-link .ktb-community-voice-icon{font-size:16px}
+  /* Allow both corner pills to share a narrow banner without covering each other. */
+  .ktb-facebook-banner-link{max-width:calc(50% - 8px)}
+}
+</style>
 <style id="ktbOrderAuthModalLayerFix">
 /* Keep the login/signup dialog above the dynamically created order dialog. */
 #authModal:not(.hidden){position:fixed!important;z-index:2147483000!important}
@@ -380,6 +402,9 @@ body:not(.guest-session) .site-header #guestSignUpBtn{display:none!important}
 
   <section class="market-photo-banner" aria-label="กระทุ่มแบนไปด้วยกัน ค้นหาร้านง่าย ร้านรับรายได้เต็ม ๆ">
   <img src="assets/krathumbaen-market-banner.jpg?v=0.5.22.147-R8.8.2-home-cover-chibi" alt="กระทุ่มแบนไปด้วยกัน ค้นหาร้านง่าย ร้านรับรายได้เต็ม ๆ" loading="eager" decoding="async">
+  <a class="ktb-community-voice-banner-link" href="https://forms.gle/ZuYvhRp27TE8PcS28" target="_blank" rel="noopener noreferrer" aria-label="เสียงจากชุมชน ร่วมลงชื่อและแจ้งปัญหาน้ำเสียคลองภาษีเจริญ เปิด Google Form">
+    <span class="ktb-community-voice-icon" aria-hidden="true">📢</span><span>เสียงจากชุมชน</span>
+  </a>
   <a class="ktb-facebook-banner-link" href="https://www.facebook.com/ktb.together/" target="_blank" rel="noopener noreferrer" aria-label="ติดตามข่าวสารกระทุ่มแบนไปด้วยกันบน Facebook">
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M22 12a10 10 0 1 0-11.56 9.88v-6.99H7.9V12h2.54V9.8c0-2.51 1.49-3.89 3.78-3.89 1.09 0 2.23.2 2.23.2v2.46H15.2c-1.24 0-1.63.77-1.63 1.56V12h2.78l-.45 2.89h-2.33v6.99A10 10 0 0 0 22 12Z"/></svg>
     <span>ติดตามข่าวสาร</span>
