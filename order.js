@@ -1022,6 +1022,21 @@ if(e.target.closest('#showDeliveryFareInfoBtn'))return showDeliveryFareInfo(fals
       lat:val('coLat'),lng:val('coLng')};
     localStorage.setItem(savedDeliveryAddressKey(),JSON.stringify(a));
   }
+  // Save the confirmed pin immediately (opt-in only), without overwriting previously
+  // saved address fields that the customer has not yet finished editing.
+  // Choosing a pin does not create an order or call ORS.
+  function saveConfirmedDeliveryPin(){
+    if(!document.getElementById('saveDeliveryAddress')?.checked)return false;
+    const lat=document.getElementById('coLat')?.value,
+          lng=document.getElementById('coLng')?.value;
+    const a=Number(lat),b=Number(lng);
+    if(!Number.isFinite(a)||!Number.isFinite(b)||!a||!b||a<12.4||a>14.7||b<99.4||b>101.4)return false;
+    try{
+      const saved=loadSavedDeliveryAddress();
+      localStorage.setItem(savedDeliveryAddressKey(),JSON.stringify({...saved,lat:String(lat),lng:String(lng)}));
+      return true;
+    }catch(err){console.warn('save confirmed delivery pin',err?.message||err);return false;}
+  }
   function updateDeliveryLocationStatus(){
     const lat=Number(document.getElementById('coLat')?.value),lng=Number(document.getElementById('coLng')?.value),box=document.getElementById('deliveryLocationStatus');
     if(!box)return;
@@ -1102,7 +1117,7 @@ if(e.target.closest('#showDeliveryFareInfoBtn'))return showDeliveryFareInfo(fals
   function updateFulfillmentUI(){const method=document.querySelector('input[name="fulfillmentMethod"]:checked')?.value||'delivery',pickup=method==='pickup';document.getElementById('pickupCheckoutFields')?.classList.toggle('hidden',!pickup);document.getElementById('deliveryCheckoutFields')?.classList.toggle('hidden',pickup);const addr=document.getElementById('deliveryAddressFields');if(addr)addr.style.display=pickup?'none':'block';const loc=document.getElementById('useDeliveryLocationBtn');if(loc)loc.style.display=pickup?'none':'';const mapBtn=document.getElementById('chooseDeliveryMapBtn');if(mapBtn)mapBtn.style.display=pickup?'none':'';updatePickupCustomUI();if(!pickup)refreshCheckoutFarePreview();}
   function updatePickupCustomUI(){const choice=document.getElementById('pickupTimeChoice')?.value;document.getElementById('pickupCustomWrap')?.classList.toggle('hidden',choice!=='custom');}
   function pickupRequestedAt(){const choice=document.getElementById('pickupTimeChoice')?.value||'asap';if(choice==='asap')return null;if(choice==='custom'){const v=document.getElementById('pickupCustomTime')?.value;if(!v)return 'INVALID';const d=new Date(v);return Number.isNaN(d.getTime())?'INVALID':d.toISOString();}const d=new Date(Date.now()+Number(choice)*60000);return d.toISOString();}
-  function captureDeliveryLocation(){if(!navigator.geolocation)return alert('อุปกรณ์นี้ไม่รองรับตำแหน่ง');const box=document.getElementById('deliveryLocationStatus');if(box)box.textContent='⏳ กำลังระบุตำแหน่ง...';navigator.geolocation.getCurrentPosition(p=>{document.getElementById('coLat').value=p.coords.latitude.toFixed(7);document.getElementById('coLng').value=p.coords.longitude.toFixed(7);updateDeliveryLocationStatus();refreshCheckoutFarePreview();},e=>{updateDeliveryLocationStatus();if(window.KBLocationHelp)window.KBLocationHelp.show({error:e,retry:captureDeliveryLocation,context:'การจัดส่งสินค้า'});else alert('ระบุตำแหน่งไม่สำเร็จ: '+e.message)}, {enableHighAccuracy:true,timeout:12000,maximumAge:15000});}
+  function captureDeliveryLocation(){if(!navigator.geolocation)return alert('อุปกรณ์นี้ไม่รองรับตำแหน่ง');const box=document.getElementById('deliveryLocationStatus');if(box)box.textContent='⏳ กำลังระบุตำแหน่ง...';navigator.geolocation.getCurrentPosition(p=>{document.getElementById('coLat').value=p.coords.latitude.toFixed(7);document.getElementById('coLng').value=p.coords.longitude.toFixed(7);saveConfirmedDeliveryPin();updateDeliveryLocationStatus();refreshCheckoutFarePreview();},e=>{updateDeliveryLocationStatus();if(window.KBLocationHelp)window.KBLocationHelp.show({error:e,retry:captureDeliveryLocation,context:'การจัดส่งสินค้า'});else alert('ระบุตำแหน่งไม่สำเร็จ: '+e.message)}, {enableHighAccuracy:true,timeout:12000,maximumAge:15000});}
   let deliveryPickerMap=null,deliveryPickerMarker=null;
   function openDeliveryMapPicker(){
     if(typeof L==='undefined')return alert('ไม่สามารถเปิดแผนที่ได้ กรุณาลองใหม่');
@@ -1136,7 +1151,7 @@ if(e.target.closest('#showDeliveryFareInfoBtn'))return showDeliveryFareInfo(fals
     if(!deliveryPickerMarker)return;const p=deliveryPickerMarker.getLatLng();
     const lat=document.getElementById('coLat'),lng=document.getElementById('coLng');if(!lat||!lng)return closeDeliveryMapPicker();
     lat.value=Number(p.lat).toFixed(7);lng.value=Number(p.lng).toFixed(7);
-    closeDeliveryMapPicker();updateDeliveryLocationStatus();refreshCheckoutFarePreview();
+    closeDeliveryMapPicker();saveConfirmedDeliveryPin();updateDeliveryLocationStatus();refreshCheckoutFarePreview();
   }
   function closeDeliveryMapPicker(){
     if(deliveryPickerMap){deliveryPickerMap.remove();deliveryPickerMap=null;deliveryPickerMarker=null;}
@@ -1163,23 +1178,53 @@ if(e.target.closest('#showDeliveryFareInfoBtn'))return showDeliveryFareInfo(fals
     walk([],items);
     return best||items;
   }
-  // NEW/FLAGGED: road route from a validated Supabase Edge Function.
-  // Do not silently replace ORS failures with straight-line distances when enabled.
+  // Preview-only per-tab cache. This reduces repeat ORS calls for unchanged shop
+  // coordinates and customer pin, but DOES NOT authorize any delivery fee.
+  // The server still independently verifies and commits the quote at checkout.
+  const ROAD_PREVIEW_CACHE_TTL_MS=5*60*1000;
+  const ROAD_PREVIEW_CACHE_MAX=20;
+  const roadPreviewCache=new Map();
+  const roadPreviewPending=new Map();
+  function roadPreviewKey(pickups,drop){
+    const pair=p=>`${Number(p.lat).toFixed(7)},${Number(p.lng).toFixed(7)}`;
+    const shops=pickups.map(p=>`${String(p.shop_id).toLowerCase()}@${pair(p)}`).sort().join('|');
+    return `${session?.user?.id||'guest'}|${shops}|${pair(drop)}`;
+  }
+  function restoreRoadPreview(result,pickups){
+    const km=Number(result.distance_m)/1000;
+    const ordered=orderRoadPickups(pickups,result.ordered_shop_ids);
+    if(!Number.isFinite(km)||km<=0)throw new Error('ORS ส่งระยะทางไม่ถูกต้อง');
+    return {km,fare:fareFor(km,ordered.length),pickups:ordered};
+  }
+  // Do not silently replace ORS failures with straight-line distances.
   async function getRoadDeliveryRoute(pickups,drop){
     if(!ROAD_ROUTING_ENABLED)throw new Error('road routing disabled');
     if(!session?.access_token)throw new Error('กรุณาเข้าสู่ระบบก่อนคำนวณค่าจัดส่ง');
     if(!Array.isArray(pickups)||pickups.length<1||pickups.length>MAX_PICKUPS)throw new Error('จำนวนร้านค้าไม่ถูกต้อง');
     const byId=new Map(pickups.map(p=>[String(p.shop_id||'').toLowerCase(),p]));
     if(byId.size!==pickups.length||[...byId.keys()].some(k=>!k))throw new Error('จุดรับสินค้าไม่ถูกต้อง');
-    const {data,error}=await db.functions.invoke('market-road-route',{body:{
-      pickups:pickups.map(p=>({shop_id:p.shop_id,lat:Number(p.lat),lng:Number(p.lng)})),
-      dropoff:{lat:Number(drop.lat),lng:Number(drop.lng)}
-    }});
-    if(error||data?.ok!==true)throw new Error('ORS ไม่สามารถคำนวณระยะทางตามถนนได้ กรุณาลองใหม่');
-    const km=Number(data.distance_m)/1000;
-    const ordered=orderRoadPickups(pickups,data.ordered_shop_ids);
-    if(!Number.isFinite(km)||km<=0)throw new Error('ORS ส่งระยะทางไม่ถูกต้อง');
-    return {km, fare:fareFor(km,ordered.length), pickups:ordered};
+    const key=roadPreviewKey(pickups,drop),cached=roadPreviewCache.get(key);
+    if(cached&&cached.expires>Date.now())return restoreRoadPreview(cached.result,pickups);
+    if(cached)roadPreviewCache.delete(key);
+    if(roadPreviewPending.has(key))return restoreRoadPreview(await roadPreviewPending.get(key),pickups);
+    const task=(async()=>{
+      const {data,error}=await db.functions.invoke('market-road-route',{body:{
+        pickups:pickups.map(p=>({shop_id:p.shop_id,lat:Number(p.lat),lng:Number(p.lng)})),
+        dropoff:{lat:Number(drop.lat),lng:Number(drop.lng)}
+      }});
+      if(error||data?.ok!==true)throw new Error('ORS ไม่สามารถคำนวณระยะทางตามถนนได้ กรุณาลองใหม่');
+      const result={distance_m:Number(data.distance_m),ordered_shop_ids:data.ordered_shop_ids};
+      // Validate the provider result before caching; never cache failures.
+      restoreRoadPreview(result,pickups);
+      roadPreviewCache.set(key,{result,expires:Date.now()+ROAD_PREVIEW_CACHE_TTL_MS});
+      while(roadPreviewCache.size>ROAD_PREVIEW_CACHE_MAX){
+        roadPreviewCache.delete(roadPreviewCache.keys().next().value);
+      }
+      return result;
+    })();
+    roadPreviewPending.set(key,task);
+    try{return restoreRoadPreview(await task,pickups)}
+    finally{if(roadPreviewPending.get(key)===task)roadPreviewPending.delete(key)}
   }
   function orderRoadPickups(pickups,orderedIds){
     if(!Array.isArray(orderedIds)||!Array.isArray(pickups)||orderedIds.length!==pickups.length)throw new Error('ลำดับจุดรับจาก ORS ไม่ครบ');
