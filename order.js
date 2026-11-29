@@ -12,6 +12,14 @@
   const ORDER_PUBLIC_ENABLED=true;
   const ORDER_TEST_EMAILS=['snowtee68@gmail.com'];
   const MAX_PICKUPS=5, MAX_ROUTE_KM=10, EXTRA_PICKUP_FEE=10;
+  // RELEASE SWITCH: leave FALSE until Production ORS RPCs + functions pass E2E.
+  // OFF preserves the old straight-line checkout / Rider dispatch behavior.
+  // Canary is OFF by default for everyone. Enable for ONE testing browser tab
+  // via sessionStorage.setItem('ktb_ors_canary_v1','1'); location.reload();
+  // This is a release gate, NOT an authorization/security boundary.
+  const ROAD_ROUTING_ENABLED=(()=>{try{return sessionStorage.getItem('ktb_ors_canary_v1')==='1'}catch(_){return false}})();
+  // Read-only diagnostic; confirms which routing mode this tab is executing.
+  window.KTB_ORS_CANARY_ACTIVE=ROAD_ROUTING_ENABLED;
   let session=null, productShopIds=new Set(), productOptionDraft=[], productSaveInProgress=false;
   let pendingOrderNotificationUrl=null,orderDeepLinkOpening=false;
   const ORDER_NOTIFY_KEY='talad_order_notify_v042';
@@ -1155,6 +1163,50 @@ if(e.target.closest('#showDeliveryFareInfoBtn'))return showDeliveryFareInfo(fals
     walk([],items);
     return best||items;
   }
+  // NEW/FLAGGED: road route from a validated Supabase Edge Function.
+  // Do not silently replace ORS failures with straight-line distances when enabled.
+  async function getRoadDeliveryRoute(pickups,drop){
+    if(!ROAD_ROUTING_ENABLED)throw new Error('road routing disabled');
+    if(!session?.access_token)throw new Error('กรุณาเข้าสู่ระบบก่อนคำนวณค่าจัดส่ง');
+    if(!Array.isArray(pickups)||pickups.length<1||pickups.length>MAX_PICKUPS)throw new Error('จำนวนร้านค้าไม่ถูกต้อง');
+    const byId=new Map(pickups.map(p=>[String(p.shop_id||'').toLowerCase(),p]));
+    if(byId.size!==pickups.length||[...byId.keys()].some(k=>!k))throw new Error('จุดรับสินค้าไม่ถูกต้อง');
+    const {data,error}=await db.functions.invoke('market-road-route',{body:{
+      pickups:pickups.map(p=>({shop_id:p.shop_id,lat:Number(p.lat),lng:Number(p.lng)})),
+      dropoff:{lat:Number(drop.lat),lng:Number(drop.lng)}
+    }});
+    if(error||data?.ok!==true)throw new Error('ORS ไม่สามารถคำนวณระยะทางตามถนนได้ กรุณาลองใหม่');
+    const km=Number(data.distance_m)/1000;
+    const ordered=orderRoadPickups(pickups,data.ordered_shop_ids);
+    if(!Number.isFinite(km)||km<=0)throw new Error('ORS ส่งระยะทางไม่ถูกต้อง');
+    return {km, fare:fareFor(km,ordered.length), pickups:ordered};
+  }
+  function orderRoadPickups(pickups,orderedIds){
+    if(!Array.isArray(orderedIds)||!Array.isArray(pickups)||orderedIds.length!==pickups.length)throw new Error('ลำดับจุดรับจาก ORS ไม่ครบ');
+    const byId=new Map(pickups.map(p=>[String(p.shop_id||'').toLowerCase(),p]));
+    const used=new Set();
+    const ordered=orderedIds.map(id=>{
+      const key=String(id||'').toLowerCase(),p=byId.get(key);
+      if(!p||used.has(key))throw new Error('ลำดับจุดรับจาก ORS ไม่ถูกต้อง');
+      used.add(key);return p;
+    });
+    if(used.size!==pickups.length)throw new Error('ลำดับจุดรับไม่ครบ');
+    return ordered;
+  }
+  // The server recomputes the authoritative distance and fee and writes the quote.
+  // It must not be used after a non-cancelled dispatch batch has been created.
+  async function getVerifiedRoadQuote(input){
+    if(!ROAD_ROUTING_ENABLED)throw new Error('road routing disabled');
+    const {data,error}=await db.functions.invoke('market-secure-delivery-estimate',{body:input});
+    if(error||data?.ok!==true)throw new Error(data?.error||error?.message||'ยืนยันค่าจัดส่งตามถนนจริงไม่สำเร็จ');
+    const km=Number(data.distance_km), fee=Number(data.delivery_fee), count=Number(data.pickup_count);
+    if(!Number.isFinite(km)||km<=0||km>MAX_ROUTE_KM||!Number.isInteger(fee)||fee<25||
+        !Number.isInteger(count)||count<1||count>MAX_PICKUPS||!Array.isArray(data.ordered_shop_ids)||
+        data.ordered_shop_ids.length!==count||fareFor(km,count)?.total!==fee){
+      throw new Error('เซิร์ฟเวอร์ส่งข้อมูลค่าส่งไม่ตรงสูตร');
+    }
+    return {...data,distance_km:km,delivery_fee:fee,pickup_count:count};
+  }
   async function precheckDeliveryRoute(groups,lat,lng){
     const ids=[...new Set((groups||[]).map(g=>g.shop_id).filter(Boolean))];
     if(!ids.length)throw new Error('ไม่พบร้านค้าในตะกร้า');
@@ -1168,6 +1220,7 @@ if(e.target.closest('#showDeliveryFareInfoBtn'))return showDeliveryFareInfo(fals
       pickups.push({type:'pickup',label:sh.name,lat:slat,lng:slng,shop_id:sh.id});
     }
     const drop={type:'dropoff',label:'จุดส่งลูกค้า',lat:Number(lat),lng:Number(lng)};
+    if(ROAD_ROUTING_ENABLED)return await getRoadDeliveryRoute(pickups,drop);
     const ordered=bestPickupRoute(pickups,drop);
     const km=routeKm([...ordered,drop]);
     const fare=fareFor(km,ordered.length);
@@ -1248,7 +1301,21 @@ if(e.target.closest('#showDeliveryFareInfoBtn'))return showDeliveryFareInfo(fals
       if(btn){btn.disabled=false;btn.textContent='สร้างออเดอร์'}
       return alert('สร้างออเดอร์สำเร็จแต่ระบบไม่พบรหัสชุดคำสั่งซื้อ กรุณาเปิดออเดอร์ของฉันเพื่อตรวจสอบ');
     }
-    if(method==='delivery'&&checkoutDeliveryEstimate?.fare>0){
+    if(method==='delivery'&&ROAD_ROUTING_ENABLED){
+      // Group already exists here; fail CLOSED for payment/dispatch if the trusted quote fails.
+      try{
+        const q=await getVerifiedRoadQuote({group_id:createdGroupId});
+        if(Math.abs(q.delivery_fee-Number(checkoutDeliveryEstimate?.fare))>0.001){
+          alert(`ค่าจัดส่งตามถนนจริงยืนยันแล้ว ${money(q.delivery_fee)} บาท (ที่แสดงก่อนหน้า ${money(checkoutDeliveryEstimate?.fare)} บาท) กรุณาตรวจสอบก่อนชำระเงิน`);
+        }
+      }catch(err){
+        console.error('Verified road quote failed',err?.message||err);
+        if(btn){btn.disabled=true;btn.textContent='ออเดอร์ถูกสร้างแล้ว — รอตรวจค่าส่ง';}
+        alert('สร้างออเดอร์แล้ว แต่ยังยืนยันค่าส่งไม่ได้ กรุณาอย่าเพิ่งชำระเงินหรือเรียก Rider และแจ้งผู้ดูแลพร้อมรหัสชุดคำสั่งซื้อ '+String(createdGroupId));
+        return;
+      }
+    }else if(method==='delivery'&&checkoutDeliveryEstimate?.fare>0){
+      // Original Production behavior remains unchanged while ROAD_ROUTING_ENABLED=false.
       try{
         const {error:estimateError}=await db.rpc('market_set_group_delivery_estimate',{
           p_group_id:createdGroupId,
@@ -2404,7 +2471,19 @@ if(e.target.closest('#showDeliveryFareInfoBtn'))return showDeliveryFareInfo(fals
     if(!confirm('ยืนยันรายการและยอดใหม่ที่ร้านเสนอ? หลังยืนยันจึงจะสามารถชำระเงินได้'))return;const {data,error}=await db.rpc('market_customer_confirm_order_revision',{p_order_id:orderId});if(error)return alert(error.message);sendOrderPush('revision_confirmed',{order_id:orderId});alert('ยืนยันรายการใหม่แล้ว สามารถชำระเงินได้');guideCustomerFromOrder(orderId,'ร้านปรับรายการเรียบร้อยแล้ว · ขั้นต่อไปชำระเงินร้านนี้');
   }
   async function customerCancelShopOrder(orderId){
-    const reason=prompt('เหตุผลที่ต้องการยกเลิกร้านนี้ (ไม่บังคับ)','');if(reason===null)return;if(!confirm('ยืนยันยกเลิกเฉพาะออเดอร์ของร้านนี้? ร้านอื่นในชุดยังดำเนินการต่อ'))return;const {data,error}=await db.rpc('market_customer_cancel_order',{p_order_id:orderId,p_reason:reason||null});if(error)return alert(error.message);sendOrderPush('order_cancelled',{order_id:orderId});alert('ยกเลิกร้านนี้แล้ว');openAccountHub('customer');
+    const reason=prompt('เหตุผลที่ต้องการยกเลิกร้านนี้ (ไม่บังคับ)','');if(reason===null)return;if(!confirm('ยืนยันยกเลิกเฉพาะออเดอร์ของร้านนี้? ร้านอื่นในชุดยังดำเนินการต่อ'))return;const {data,error}=await db.rpc('market_customer_cancel_order',{p_order_id:orderId,p_reason:reason||null});if(error)return alert(error.message);sendOrderPush('order_cancelled',{order_id:orderId});
+    if(ROAD_ROUTING_ENABLED){
+      try{
+        const q=await getVerifiedRoadQuote({order_id:orderId});
+        alert(`ยกเลิกร้านนี้แล้ว\nค่าส่งใหม่ตามถนนจริง ${money(q.delivery_fee)} บาท`);
+      }catch(e){
+        // Cancellation itself succeeded; quoting may be locked after dispatch or
+        // unavailable when there are no active shops. Do not re-create checkout.
+        console.warn('post-cancel quote unavailable',e?.message||e);
+        alert('ยกเลิกร้านนี้แล้ว\nหากยังมีร้านที่ต้องจัดส่ง กรุณาตรวจค่าส่งที่อัปเดตก่อนเรียก Rider');
+      }
+    }else alert('ยกเลิกร้านนี้แล้ว');
+    openAccountHub('customer');
   }
   async function sellerCompletePickup(orderId){
     if(!confirm('ยืนยันว่าลูกค้ารับสินค้าเรียบร้อยแล้ว?'))return;
@@ -2442,6 +2521,19 @@ if(e.target.closest('#showDeliveryFareInfoBtn'))return showDeliveryFareInfo(fals
   async function autoCallRiderAfterPayment(orderId){
     try{
       console.info('auto rider begin',{order_id:orderId});
+      let roadQuote=null;
+      if(ROAD_ROUTING_ENABLED){
+        // Cannot quote after auto-begin creates a batch. If an older batch already
+        // exists, keep idempotency handling below but block any fresh dispatch.
+        const {data:ownOrder,error:orderErr}=await db.from('market_orders').select('group_id').eq('id',orderId).maybeSingle();
+        if(orderErr||!ownOrder?.group_id)throw new Error('ไม่พบชุดออเดอร์สำหรับตรวจค่าส่ง');
+        const {data:priorBatches,error:batchErr}=await db.from('market_delivery_batches')
+          .select('id,status,rider_job_id').eq('group_id',ownOrder.group_id).limit(5);
+        if(batchErr)throw new Error('ตรวจสถานะงาน Rider เดิมไม่สำเร็จ');
+        if(!(priorBatches||[]).some(b=>b.status!=='cancelled'||b.rider_job_id)){
+          roadQuote=await getVerifiedRoadQuote({order_id:orderId});
+        }
+      }
       const {data:prep,error:prepErr}=await db.rpc('market_shop_auto_delivery_begin',{p_order_id:orderId});
       if(prepErr)throw prepErr;
       if(!prep||prep.skipped){
@@ -2465,9 +2557,15 @@ if(e.target.closest('#showDeliveryFareInfoBtn'))return showDeliveryFareInfo(fals
       const pickups=Array.isArray(prep.pickups)?prep.pickups:[];
       if(!pickups.length)throw new Error('ไม่พบจุดรับสินค้าสำหรับเรียก Rider');
       const drop=prep.dropoff||{};
-      const stops=[...pickups,drop];
-      const km=routeKm(stops),fare=fareFor(km,pickups.length);
+      if(ROAD_ROUTING_ENABLED&&!roadQuote)throw new Error('มี Batch เดิมอยู่ ต้องตรวจสอบก่อนสร้าง Rider Job ใหม่');
+      const orderedPickups=ROAD_ROUTING_ENABLED?orderRoadPickups(pickups,roadQuote.ordered_shop_ids):pickups;
+      const stops=[...orderedPickups,drop];
+      const km=ROAD_ROUTING_ENABLED?roadQuote.distance_km:routeKm(stops);
+      const fare=fareFor(km,pickups.length);
       if(!fare)throw new Error(`เส้นทางรวมเกิน ${MAX_ROUTE_KM} กม. ซึ่งเกินพื้นที่ให้บริการของระบบ Rider`);
+      if(ROAD_ROUTING_ENABLED&&(roadQuote.pickup_count!==pickups.length||roadQuote.delivery_fee!==fare.total)){
+        throw new Error('ราคาที่บันทึกไม่ตรงกับเส้นทาง ORS');
+      }
 
       const {data:done,error:finishErr}=await db.rpc('market_shop_auto_delivery_finish',{
         p_order_id:orderId,
@@ -2656,7 +2754,17 @@ if(e.target.closest('#showDeliveryFareInfoBtn'))return showDeliveryFareInfo(fals
     if(!confirm('ยกเลิกเฉพาะร้านนี้ใช่หรือไม่?\\n\\nร้านอื่นจะไม่ถูกยกเลิกและ Delivery ไปต่อได้'))return;
     const {data,error}=await db.rpc('market_customer_cancel_problem_shop',{p_order_id:orderId,p_reason:reason.trim()});
     if(error)return alert(error.message);
-    alert(data?.refund_required?`ยกเลิกร้านนี้แล้ว\\nยอดที่ต้องคืน ${money(data.refund_amount||0)} บาท\\nร้านอื่นยังไปต่อได้`:'ยกเลิกร้านนี้แล้ว ร้านอื่นยังไปต่อได้');
+    let routeNote='';
+    if(ROAD_ROUTING_ENABLED){
+      try{
+        const q=await getVerifiedRoadQuote({order_id:orderId});
+        routeNote=`\nค่าส่งใหม่ตามถนนจริง ${money(q.delivery_fee)} บาท`;
+      }catch(e){
+        console.warn('post-problem-cancel quote unavailable',e?.message||e);
+        routeNote='\nหากมีร้านที่เหลือ กรุณาตรวจค่าส่งก่อนเรียก Rider';
+      }
+    }
+    alert((data?.refund_required?`ยกเลิกร้านนี้แล้ว\nยอดที่ต้องคืน ${money(data.refund_amount||0)} บาท\nร้านอื่นยังไปต่อได้`:'ยกเลิกร้านนี้แล้ว ร้านอื่นยังไปต่อได้')+routeNote);
     openAccountHub('customer');
   }
   async function createDelivery(groupId){
@@ -2673,6 +2781,11 @@ if(e.target.closest('#showDeliveryFareInfoBtn'))return showDeliveryFareInfo(fals
     if(!confirm(`ระบบอัตโนมัติยังไม่พบงาน Rider\n\nต้องการลองเรียก Rider ใหม่สำหรับ ${ready.length} ร้านพร้อมกันหรือไม่?`))return;
     const partial=false;
 
+    let roadQuote=null;
+    if(ROAD_ROUTING_ENABLED){
+      try{roadQuote=await getVerifiedRoadQuote({group_id:groupId});}
+      catch(err){return alert('ยังเรียก Rider ไม่ได้: '+(err?.message||err));}
+    }
     const orderIds=ready.map(o=>o.id);
     const {data:batchId,error:batchErr}=await db.rpc('market_create_delivery_batch',{p_group_id:groupId,p_order_ids:orderIds});
     if(batchErr)return alert('สร้างรอบจัดส่งไม่สำเร็จ: '+batchErr.message);
@@ -2685,8 +2798,12 @@ if(e.target.closest('#showDeliveryFareInfoBtn'))return showDeliveryFareInfo(fals
         pickups.push({type:'pickup',label:sh.name,lat,lng,note:sh.landmark||sh.address||'',shop_id:sh.id,contact_name:sh.name,contact_phone:sh.phone||''});
       }
       const drop={type:'dropoff',label:g.delivery_address||'จุดส่งลูกค้า',lat:Number(g.delivery_lat),lng:Number(g.delivery_lng),note:`ผู้รับ ${g.customer_name} โทร ${g.customer_phone}`,shop_id:null,contact_name:g.customer_name,contact_phone:g.customer_phone};
-      const stops=[...pickups,drop],km=routeKm(stops),fare=fareFor(km,pickups.length);
+      const orderedPickups=ROAD_ROUTING_ENABLED?orderRoadPickups(pickups,roadQuote?.ordered_shop_ids):pickups;
+      const stops=[...orderedPickups,drop];
+      const km=ROAD_ROUTING_ENABLED?roadQuote.distance_km:routeKm(stops);
+      const fare=fareFor(km,pickups.length);
       if(!fare)throw new Error(`เส้นทางรวมเกิน ${MAX_ROUTE_KM} กม. ซึ่งเกินพื้นที่ให้บริการของระบบ Rider`);
+      if(ROAD_ROUTING_ENABLED&&(roadQuote.pickup_count!==pickups.length||roadQuote.delivery_fee!==fare.total))throw new Error('ค่าส่งไม่ตรงกับ ORS');
 
       const payer='recipient';
       const payerLabel='ลูกค้าปลายทาง';
