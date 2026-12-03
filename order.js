@@ -620,6 +620,7 @@ if(e.target.closest('#showDeliveryFareInfoBtn'))return showDeliveryFareInfo(fals
       const revise=e.target.closest('[data-revise-order]');if(revise)return sellerProposeRevision(revise.dataset.reviseOrder);
       const confirmRevision=e.target.closest('[data-confirm-revision]');if(confirmRevision)return customerConfirmRevision(confirmRevision.dataset.confirmRevision);
       const cancelOrder=e.target.closest('[data-cancel-shop-order]');if(cancelOrder)return customerCancelShopOrder(cancelOrder.dataset.cancelShopOrder);
+      const viewSlip=e.target.closest('[data-view-payment-slip]');if(viewSlip){e.preventDefault();return window.marketOrderOpenSlip(viewSlip.dataset.viewPaymentSlip);}
       const pay=e.target.closest('[data-pay-order]');if(pay)return openPayment(pay.dataset.payOrder);
       if(e.target.closest('#submitPaymentBtn'))return submitPayment();
       const seller=e.target.closest('[data-seller-shop]');if(seller)return openSellerShop(seller.dataset.sellerShop);const role=e.target.closest('[data-orders-role]');if(role){return role.dataset.ordersRole==='customer'?openAccountHub('customer'):openSellerOrdersFromNav();}const sop=e.target.closest('[data-seller-orders-shop]');if(sop)return openSellerOrders(sop.dataset.sellerOrdersShop);const ss=e.target.closest('[data-seller-settings]');if(ss)return openSellerShop(ss.dataset.sellerSettings);
@@ -1388,7 +1389,7 @@ if(e.target.closest('#showDeliveryFareInfoBtn'))return showDeliveryFareInfo(fals
     await openAccountHub('customer');
   }
   async function openPayment(orderId){
-    if(!session)return requireLogin();const {data:o,error}=await db.from('market_orders').select('id,subtotal,status,payment_qr_url,payment_name,payment_note,shop:market_shops(name)').eq('id',orderId).maybeSingle();if(error||!o)return alert('ไม่พบออเดอร์');if(o.status!=='awaiting_payment')return alert('ยังชำระไม่ได้ กรุณารอร้านรับออเดอร์หรือยืนยันรายการที่แก้ไขก่อน');
+    if(!session)return requireLogin();const {data:o,error}=await db.from('market_orders').select('id,subtotal,status,payment_qr_url,payment_name,payment_note,shop:market_shops(name)').eq('id',orderId).maybeSingle();if(error||!o)return alert('ไม่พบออเดอร์');if(o.status!=='awaiting_payment')return alert('ยังชำระไม่ได้ กรุณารอร้านรับออเดอร์หรือยืนยันรายการที่แก้ไขก่อน');if(!Number.isFinite(Number(o.subtotal))||Number(o.subtotal)<=0)return alert('⚠️ ยอดชำระออเดอร์นี้ผิดปกติ กรุณาอย่าโอนเงินและแจ้งผู้ดูแลระบบ');
     openModal(`<h2 class="mo-title">แจ้งชำระเงิน</h2><div class="payment-card"><b>${esc(o.shop?.name||'ร้านค้า')}</b><div class="payment-amount">${money(o.subtotal)} บาท</div>${o.payment_qr_url?`<img src="${esc(o.payment_qr_url)}">`:''}<div>${esc(o.payment_name||'')}</div></div><input id="paymentOrderId" type="hidden" value="${esc(orderId)}"><div class="mo-form"><label>เลขอ้างอิง/4–6 หลักท้าย (ถ้ามี)<input id="paymentRef" placeholder="เช่น 483921"></label><label>แนบสลิป<input id="paymentSlip" type="file" accept="image/*"></label></div><div class="mo-actions"><button id="submitPaymentBtn" class="mo-primary">ส่งหลักฐานให้ร้านตรวจสอบ</button></div>`);
   }
   async function submitPayment(){
@@ -2015,7 +2016,8 @@ if(e.target.closest('#showDeliveryFareInfoBtn'))return showDeliveryFareInfo(fals
       if(o.refund_required){if((o.refund_status||'pending')==='pending')refund=o.refund_destination_submitted_at?`<div class="warning-banner">🔄 รอร้านคืนเงิน ${money(o.refund_amount||o.subtotal)} บาท<br><small>ช่องทางรับเงินคืน: ${esc(refundDestinationLabel(o,true))}</small></div><div class="mo-actions"><button class="mo-secondary" data-refund-destination="${o.id}">แก้ไขช่องทางรับเงินคืน</button></div>`:`<div class="warning-banner">💸 ต้องคืนเงิน ${money(o.refund_amount||o.subtotal)} บาท กรุณาระบุช่องทางรับเงินคืนก่อน</div><div class="mo-actions"><button class="mo-primary" data-refund-destination="${o.id}">ระบุช่องทางรับเงินคืน</button></div>`;else if(o.refund_status==='seller_submitted')refund=`<div class="ready-banner">💸 ร้านแจ้งคืนเงิน ${money(o.refund_amount||o.subtotal)} บาทแล้ว</div><div class="mo-actions">${o.refund_slip_path?`<button class="mo-secondary" onclick="window.marketOrderOpenRefundSlip('${o.id}','${esc(o.refund_slip_path)}')">ดูหลักฐานคืนเงิน</button>`:''}<button class="mo-primary" data-confirm-refund="${o.id}">✅ ได้รับเงินคืนแล้ว</button></div>`;else if(o.refund_status==='completed')refund=`<div class="ready-banner">✅ ยืนยันได้รับเงินคืน ${money(o.refund_amount||o.subtotal)} บาทแล้ว</div>`;}
       const overdue=o.status==='pending_shop'&&o.shop_response_due_at&&new Date(o.shop_response_due_at)<new Date();
       const seenState=!o.shop_viewed_at&&!['cancelled','completed'].includes(o.status)?`<div class="warning-banner">👀 ร้านยังไม่เปิดดูออเดอร์นี้</div>`:`<div class="mo-muted">👀 ร้านเปิดดูออเดอร์แล้ว</div>`;const pending=o.status==='pending_shop'?`<div class="warning-banner">${overdue?'⚠️ ร้านยังไม่ตอบรับเกิน 15 นาที':'⏳ รอร้านตรวจและรับออเดอร์'}${o.shop?.phone?`<br><a href="tel:${esc(o.shop.phone)}">📞 โทรหาร้าน</a>`:''}</div><div class="mo-actions"><button class="mo-danger" data-cancel-shop-order="${o.id}">ยกเลิกร้านนี้</button></div>`:'';
-      const revision=o.status==='awaiting_customer_confirmation'?`<div class="warning-banner"><b>ร้านขอแก้ไขรายการ</b><br>${esc(o.revision_note||'')}<br>ยอดใหม่ <b>${money(o.revision_subtotal||o.subtotal)} บาท</b></div><div class="mo-actions"><button class="mo-primary" data-confirm-revision="${o.id}">✅ ยืนยันรายการและยอดใหม่</button><button class="mo-danger" data-cancel-shop-order="${o.id}">ยกเลิกร้านนี้</button></div>`:'';
+      const revisionOkay=o.revision_subtotal!=null&&Number.isFinite(Number(o.revision_subtotal))&&Number(o.revision_subtotal)>0;
+      const revision=o.status==='awaiting_customer_confirmation'?`<div class="warning-banner"><b>ร้านขอแก้ไขรายการ</b><br>${esc(o.revision_note||'')}<br>ยอดใหม่ <b>${revisionOkay?money(o.revision_subtotal)+' บาท':'⚠️ ยอดไม่ถูกต้อง — แจ้งผู้ดูแลระบบ'}</b></div><div class="mo-actions">${revisionOkay?`<button class="mo-primary" data-confirm-revision="${o.id}">✅ ยืนยันรายการและยอดใหม่</button>`:''}<button class="mo-danger" data-cancel-shop-order="${o.id}">ยกเลิกร้านนี้</button></div>`:'';
       const pay=o.status==='awaiting_payment'?`<div class="ready-banner">✅ ร้านรับออเดอร์แล้ว กรุณาตรวจยอดก่อนชำระ</div><div class="mo-actions"><button class="mo-primary" data-pay-order="${o.id}">ชำระ/แจ้งชำระเงิน</button><button class="mo-danger" data-cancel-shop-order="${o.id}">ยกเลิกร้านนี้</button></div>`:'';
       return `<div class="payment-card"><div class="order-card-head"><b>🏪 ${esc(o.shop?.name||'ร้าน')}</b><span class="status-pill status-${esc(o.status)}">${esc(statusText(o.status))}</span></div>${o.shop?.phone?`<div class="rider-contact"><a href="tel:${esc(o.shop.phone)}">📞 โทรหาร้าน ${esc(o.shop.phone)}</a></div>`:'' }<div class="order-items">${(o.items||[]).map(i=>renderOrderItem(i,true)).join('')}</div><b>${money(o.subtotal)} บาท</b>${o.pickup_completed_at?`<div class="ready-banner">✅ รับสินค้าจากร้านนี้แล้ว<br><small>${new Date(o.pickup_completed_at).toLocaleString('th-TH')}</small></div>`:''}${o.revision_confirmed_at&&o.revision_note?`<div class="mo-muted">รายการที่ตกลงแก้ไข: ${esc(o.revision_note)}</div>`:''}${o.rejection_reason?`<div class="warning-banner">ยกเลิก: ${esc(o.rejection_reason)}</div>`:''}${seenState}${pending}${revision}${refund}${pay}${g.fulfillment_method==='delivery'&&!['cancelled','completed'].includes(o.status)&&!batchedIds.has(String(o.id))?`<div class="mo-actions"><button class="mo-secondary" data-cancel-problem-shop="${o.id}">⚠️ ร้านนี้ทำไม่ได้ / ตัดออก</button></div>`:''}</div>`;
     }).join('')}${deliveryProgress(g,activeOrders)}${deliveryState}</article>`;
@@ -2356,17 +2358,119 @@ if(e.target.closest('#showDeliveryFareInfoBtn'))return showDeliveryFareInfo(fals
     const phone=privacyCompleted?(twoHourPhoneWindow?(o.group?.customer_phone||''):''):
       (closed?maskPhone(o.group?.customer_phone):(o.group?.customer_phone||''));const privacyCustomer=privacyCompleted?'ข้อมูลผู้รับถูกซ่อนหลังจบงาน':(o.group?.customer_name||'ลูกค้า');const privacyDestination=privacyCompleted?'ข้อมูลที่อยู่ถูกซ่อนหลังจบงาน':(o.group?.delivery_address||'');const overdue=o.status==='pending_shop'&&o.shop_response_due_at&&new Date(o.shop_response_due_at)<new Date();
     const pendingActions=o.status==='pending_shop'?`<div class="warning-banner">${overdue?'⚠️ รอรับออเดอร์เกิน 15 นาทีแล้ว':'ลูกค้ายังไม่ได้ชำระเงิน ร้านสามารถโทรคุยและตรวจรายการก่อนรับได้'}</div><div class="mo-actions"><button class="mo-primary" data-accept-order="${o.id}">✅ รับออเดอร์</button><button class="mo-secondary" data-revise-order="${o.id}">✏️ เสนอเปลี่ยนรายการ/ยอด</button></div>`:'';
-    const revisionWait=o.status==='awaiting_customer_confirmation'?`<div class="warning-banner">⏳ รอลูกค้ายืนยันรายการใหม่<br>${esc(o.revision_note||'')}<br>ยอดที่เสนอ <b>${money(o.revision_subtotal||o.subtotal)} บาท</b></div>`:'';
+    const revisionWait=o.status==='awaiting_customer_confirmation'?`<div class="warning-banner">⏳ รอลูกค้ายืนยันรายการใหม่<br>${esc(o.revision_note||'')}<br>ยอดที่เสนอ <b>${o.revision_subtotal!=null&&Number(o.revision_subtotal)>0?money(o.revision_subtotal)+' บาท':'⚠️ ยอดไม่ถูกต้อง — แจ้งผู้ดูแลระบบ'}</b></div>`:'';
     const unseen=!isOrderSeen(o.id),nextAction=orderActionLabel(o);
-    return `<article class="order-card ${unseen?'order-unseen':''}" data-order-card-id="${esc(o.id)}"><div class="order-card-head"><div><div class="seller-order-title"><b>เลขอ้างอิง #${esc(sharedOrderRef(o.group?.id||o.group_id))}</b>${unseen?'<span class="order-new-badge">ใหม่</span>':''}<span class="order-age ${overdue?'urgent':''}">⏱ ${esc(sellerOrderAge(o))}</span></div>${nextAction?`<div class="order-next-action">ตอนนี้: <b>${esc(nextAction)}</b></div>`:''}<div class="mo-muted">${esc(privacyCustomer)}${phone?' · '+esc(phone):''} ${phone&&(!closed||twoHourPhoneWindow)?`<a href="tel:${esc(phone)}">📞 โทร</a>`:''}<br>${o.group?.fulfillment_method==='pickup'?`🏪 รับเองที่ร้าน${privacyCompleted?'':o.group?.pickup_requested_at?` · ขอรับ ${new Date(o.group.pickup_requested_at).toLocaleString('th-TH')}`:' · รับเร็วที่สุด'}`:`🛵 จัดส่ง · ${esc(privacyDestination)}`}</div></div><span class="status-pill status-${esc(o.status)}">${esc(statusText(o.status))}</span></div><div class="order-items">${(o.items||[]).map(i=>renderOrderItem(i,false)).join('')}</div><b>ยอด ${money(o.subtotal)} บาท</b>${o.pickup_completed_at?`<div class="ready-banner">✅ ลูกค้ารับสินค้าแล้ว<br><small>${new Date(o.pickup_completed_at).toLocaleString('th-TH')}</small></div>`:''}${o.revision_confirmed_at&&o.revision_note?`<div class="ready-banner">✅ ลูกค้ายืนยันรายการแก้ไขแล้ว: ${esc(o.revision_note)}</div>`:''}${pendingActions}${revisionWait}${o.payment_ref?`<div>อ้างอิง: ${esc(o.payment_ref)}</div>`:''}${o.rejection_reason?`<div class="mo-muted">เหตุผลยกเลิก: ${esc(o.rejection_reason)}</div>`:''}${sellerOrderDeliveryInfo(o)}${refund}<div class="mo-actions">${o.payment_slip_path?`<button class="mo-secondary" onclick="window.marketOrderOpenSlip('${esc(o.payment_slip_path)}')">ดูสลิปชำระ</button>`:''}${o.status==='payment_review'?`<button class="mo-primary" data-order-id="${o.id}" data-order-status="preparing">✅ เงินเข้าแล้ว / เริ่มเตรียม</button><button class="mo-danger" data-order-id="${o.id}" data-order-status="awaiting_payment">ยังไม่พบยอด</button>`:''}${o.status==='preparing'&&!closed?`<button class="mo-primary" data-order-id="${o.id}" data-order-status="ready">📦 สินค้าพร้อมรับ</button>`:''}${o.status==='ready'&&o.group?.fulfillment_method==='pickup'&&!o.pickup_completed_at?`<button class="mo-primary" data-pickup-complete="${o.id}">✅ ลูกค้ารับสินค้าแล้ว</button>`:''}${rejectable?`<button class="mo-danger" data-reject-order="${o.id}">ปฏิเสธออเดอร์</button>`:''}</div></article>`;
+    return `<article class="order-card ${unseen?'order-unseen':''}" data-order-card-id="${esc(o.id)}"><div class="order-card-head"><div><div class="seller-order-title"><b>เลขอ้างอิง #${esc(sharedOrderRef(o.group?.id||o.group_id))}</b>${unseen?'<span class="order-new-badge">ใหม่</span>':''}<span class="order-age ${overdue?'urgent':''}">⏱ ${esc(sellerOrderAge(o))}</span></div>${nextAction?`<div class="order-next-action">ตอนนี้: <b>${esc(nextAction)}</b></div>`:''}<div class="mo-muted">${esc(privacyCustomer)}${phone?' · '+esc(phone):''} ${phone&&(!closed||twoHourPhoneWindow)?`<a href="tel:${esc(phone)}">📞 โทร</a>`:''}<br>${o.group?.fulfillment_method==='pickup'?`🏪 รับเองที่ร้าน${privacyCompleted?'':o.group?.pickup_requested_at?` · ขอรับ ${new Date(o.group.pickup_requested_at).toLocaleString('th-TH')}`:' · รับเร็วที่สุด'}`:`🛵 จัดส่ง · ${esc(privacyDestination)}`}</div></div><span class="status-pill status-${esc(o.status)}">${esc(statusText(o.status))}</span></div><div class="order-items">${(o.items||[]).map(i=>renderOrderItem(i,false)).join('')}</div><b>ยอด ${money(o.subtotal)} บาท</b>${o.pickup_completed_at?`<div class="ready-banner">✅ ลูกค้ารับสินค้าแล้ว<br><small>${new Date(o.pickup_completed_at).toLocaleString('th-TH')}</small></div>`:''}${o.revision_confirmed_at&&o.revision_note?`<div class="ready-banner">✅ ลูกค้ายืนยันรายการแก้ไขแล้ว: ${esc(o.revision_note)}</div>`:''}${pendingActions}${revisionWait}${o.payment_ref?`<div>อ้างอิง: ${esc(o.payment_ref)}</div>`:''}${o.rejection_reason?`<div class="mo-muted">เหตุผลยกเลิก: ${esc(o.rejection_reason)}</div>`:''}${sellerOrderDeliveryInfo(o)}${refund}<div class="mo-actions">${o.payment_slip_path?`<button type="button" class="mo-secondary" data-view-payment-slip="${esc(o.payment_slip_path)}">ดูสลิปชำระ</button>`:''}${o.status==='payment_review'?`<button class="mo-primary" data-order-id="${o.id}" data-order-status="preparing">✅ เงินเข้าแล้ว / เริ่มเตรียม</button><button class="mo-danger" data-order-id="${o.id}" data-order-status="awaiting_payment">ยังไม่พบยอด</button>`:''}${o.status==='preparing'&&!closed?`<button class="mo-primary" data-order-id="${o.id}" data-order-status="ready">📦 สินค้าพร้อมรับ</button>`:''}${o.status==='ready'&&o.group?.fulfillment_method==='pickup'&&!o.pickup_completed_at?`<button class="mo-primary" data-pickup-complete="${o.id}">✅ ลูกค้ารับสินค้าแล้ว</button>`:''}${rejectable?`<button class="mo-danger" data-reject-order="${o.id}">ปฏิเสธออเดอร์</button>`:''}</div></article>`;
   }
   function maskPhone(v){const x=String(v||'');if(x.length<7)return x?x.slice(0,2)+'X-XXX-'+x.slice(-3):'';return x.slice(0,2)+'X-XXX-'+x.slice(-3);}
 
+  // Slip viewer (seller payment evidence): keep the private image inside this app.
+  // Read-only. Does not confirm payment, alter storage permissions, or touch ORS/Rider.
   window.marketOrderOpenSlip=async path=>{
     const clean=normalizeSlipPath(path);
-    const {data,error}=await db.storage.from('order-slips').createSignedUrl(clean,120);
-    if(error)return alert(error.message);
-    window.open(data.signedUrl,'_blank');
+    if(!clean)return alert('ไม่พบไฟล์สลิปสำหรับรายการนี้');
+
+    document.getElementById('marketPaymentSlipViewer')?._closeViewer?.();
+    const overlay=document.createElement('div');
+    overlay.id='marketPaymentSlipViewer';
+    overlay.setAttribute('role','dialog');
+    overlay.setAttribute('aria-modal','true');
+    overlay.setAttribute('aria-label','ดูหลักฐานการชำระเงิน');
+    overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:12px;box-sizing:border-box;background:rgba(0,0,0,.9)';
+    const panel=document.createElement('div');
+    panel.style.cssText='display:flex;flex-direction:column;align-items:center;gap:10px;width:100%;max-width:780px;max-height:100%';
+    const bar=document.createElement('div');
+    bar.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%';
+    const title=document.createElement('strong');
+    title.textContent='🧾 สลิปชำระเงิน';
+    title.style.cssText='color:#fff;font-size:17px';
+    const actions=document.createElement('div');
+    actions.style.cssText='display:flex;gap:8px';
+    const retry=document.createElement('button');
+    retry.type='button';retry.textContent='↻ ลองใหม่';
+    const close=document.createElement('button');
+    close.type='button';close.textContent='✕ ปิด';
+    for(const button of [retry,close])button.style.cssText='padding:10px 12px;border:0;border-radius:9px;background:#fff;color:#222;cursor:pointer;font:inherit;font-weight:700';
+    actions.append(retry,close);bar.append(title,actions);
+    const status=document.createElement('div');
+    status.setAttribute('role','status');
+    status.style.cssText='color:#fff;text-align:center;line-height:1.7;padding:14px;max-width:100%';
+    const img=document.createElement('img');
+    img.alt='ภาพหลักฐานการชำระเงิน';
+    img.style.cssText='display:none;max-width:100%;max-height:calc(100dvh - 120px);object-fit:contain;border-radius:8px;background:#fff';
+    panel.append(bar,status,img);overlay.append(panel);
+
+    // Android Capacitor may composite the original order modal over a new overlay.
+    // Temporarily hide only that modal while showing the slip, and restore on close.
+    const orderModal=document.getElementById('marketOrderModal');
+    const nativeAndroid=Boolean(window.Capacitor?.isNativePlatform?.())&&
+      String(window.Capacitor?.getPlatform?.()||'').toLowerCase()==='android';
+    const suspendModal=Boolean(nativeAndroid&&orderModal&&!orderModal.classList.contains('hidden'));
+    const previousVisibility=suspendModal?orderModal.style.visibility:null;
+    const previousPointerEvents=suspendModal?orderModal.style.pointerEvents:null;
+    if(suspendModal){orderModal.style.visibility='hidden';orderModal.style.pointerEvents='none';}
+    let closed=false,attempt=0,blobUrl=null;
+    const releaseBlob=()=>{if(blobUrl){URL.revokeObjectURL(blobUrl);blobUrl=null;}};
+    const onKey=e=>{if(e.key==='Escape')closeViewer();};
+    const closeViewer=()=>{
+      if(closed)return;closed=true;attempt++;
+      document.removeEventListener('keydown',onKey);
+      img.onload=null;img.onerror=null;img.removeAttribute('src');
+      releaseBlob();overlay.remove();
+      if(suspendModal){orderModal.style.visibility=previousVisibility;orderModal.style.pointerEvents=previousPointerEvents;}
+    };
+    overlay._closeViewer=closeViewer;
+    close.addEventListener('click',closeViewer);
+    overlay.addEventListener('click',e=>{if(e.target===overlay)closeViewer();});
+    retry.addEventListener('click',()=>loadSlip());
+    document.addEventListener('keydown',onKey);
+    document.body.appendChild(overlay);
+
+    // A bounded image load prevents endless spinners in problematic mobile WebViews.
+    const showImage=url=>new Promise((resolve,reject)=>{
+      const timeout=setTimeout(()=>{
+        img.onload=null;img.onerror=null;
+        reject(new Error('หมดเวลารอโหลดภาพ'));
+      },10000);
+      img.onload=()=>{clearTimeout(timeout);img.onload=null;img.onerror=null;resolve();};
+      img.onerror=()=>{clearTimeout(timeout);img.onload=null;img.onerror=null;reject(new Error('ไม่สามารถแสดงภาพจากลิงก์ได้'));};
+      img.src=url;
+    });
+    async function loadSlip(){
+      if(closed)return;
+      const current=++attempt;
+      retry.disabled=true;img.style.display='none';
+      img.removeAttribute('src');releaseBlob();
+      status.style.display='block';status.textContent='กำลังโหลดสลิป…';
+      const bucket=db.storage.from('order-slips');
+      let firstFailure=null;
+      try{
+        const {data,error}=await bucket.createSignedUrl(clean,120);
+        if(closed||current!==attempt)return;
+        if(error||!data?.signedUrl)throw new Error(error?.message||'ไม่สามารถสร้างลิงก์ดูสลิปได้');
+        await showImage(data.signedUrl);
+        if(closed||current!==attempt)return;
+        status.style.display='none';img.style.display='block';retry.disabled=false;return;
+      }catch(err){firstFailure=err;}
+      if(closed||current!==attempt)return;
+      // Retry through an authenticated download; a Blob URL avoids external apps.
+      status.textContent='กำลังลองโหลดภาพด้วยวิธีสำรอง…';
+      try{
+        const {data:blob,error}=await bucket.download(clean);
+        if(closed||current!==attempt)return;
+        if(error||!blob||!blob.size)throw new Error(error?.message||'ไฟล์สลิปว่างหรืออ่านไม่ได้');
+        blobUrl=URL.createObjectURL(blob);
+        await showImage(blobUrl);
+        if(closed||current!==attempt)return;
+        status.style.display='none';img.style.display='block';
+      }catch(err){
+        if(closed||current!==attempt)return;
+        status.textContent='เปิดสลิปไม่สำเร็จ กรุณากด “ลองใหม่” หรือติดต่อผู้ดูแลเพื่อตรวจสอบไฟล์และสิทธิ์เข้าถึง ('+
+          String(err?.message||firstFailure?.message||'ไม่ทราบสาเหตุ')+')';
+        img.style.display='none';
+      }finally{if(!closed&&current===attempt)retry.disabled=false;}
+    }
+    await loadSlip();
   };
   function normalizeSlipPath(path){
     let p=String(path||'').trim();
@@ -2507,13 +2611,69 @@ if(e.target.closest('#showDeliveryFareInfoBtn'))return showDeliveryFareInfo(fals
     if(!confirm('รับออเดอร์นี้และเปิดให้ลูกค้าชำระเงิน?'))return;
     const {data,error}=await db.rpc('market_shop_accept_order',{p_order_id:orderId});if(error)return alert(error.message);sendOrderPush('shop_accepted',{order_id:orderId});alert('รับออเดอร์แล้ว ลูกค้าสามารถชำระเงินได้');(document.getElementById('sellerOrdersOnly')?openSellerOrders:openSellerShop)(data?.shop_id||document.getElementById('sellerShopId')?.value);
   }
+  // REVISION_ZERO_GUARD_20261203: prevent blank/zero/invalid price submissions.
+  // This is a user-interface guard, not a substitute for validation inside the two SQL RPCs.
   async function sellerProposeRevision(orderId){
-    const note=prompt('รายละเอียดที่ตกลง/ต้องการเสนอให้ลูกค้า\nเช่น หมูหมด เปลี่ยนเป็นไก่ / เพิ่มไข่ดาว 1 ฟอง');if(note===null)return;if(!note.trim())return alert('กรุณาระบุรายละเอียด');
-    const current=prompt('ยอดรวมใหม่ที่ต้องการให้ลูกค้ายืนยัน (บาท)');if(current===null)return;const subtotal=Number(current);if(!Number.isFinite(subtotal)||subtotal<0)return alert('กรุณากรอกยอดใหม่ให้ถูกต้อง');
-    const {data,error}=await db.rpc('market_shop_propose_order_revision',{p_order_id:orderId,p_revision_note:note.trim(),p_revision_subtotal:subtotal});if(error)return alert(error.message);sendOrderPush('revision_requested',{order_id:orderId});alert('ส่งรายการแก้ไขให้ลูกค้ายืนยันแล้ว');(document.getElementById('sellerOrdersOnly')?openSellerOrders:openSellerShop)(data?.shop_id||document.getElementById('sellerShopId')?.value);
+    if(!session)return requireLogin();
+    const {data:original,error:readError}=await db.from('market_orders')
+      .select('id,subtotal,status').eq('id',orderId).maybeSingle();
+    if(readError||!original)return alert('ตรวจสอบยอดออเดอร์เดิมไม่สำเร็จ กรุณาลองใหม่');
+    if(original.status!=='pending_shop')return alert('สถานะออเดอร์เปลี่ยนแล้ว กรุณาเปิดรายการใหม่');
+    const originalAmount=Number(original.subtotal);
+    if(!Number.isFinite(originalAmount)||originalAmount<=0)return alert('ยอดออเดอร์เดิมไม่ถูกต้อง กรุณาแจ้งผู้ดูแลระบบก่อนแก้ไข');
+    const note=prompt('รายละเอียดที่ตกลง/ต้องการเสนอให้ลูกค้า\nเช่น หมูหมด เปลี่ยนเป็นไก่ / เพิ่มไข่ดาว 1 ฟอง');
+    if(note===null)return;
+    if(!note.trim())return alert('กรุณาระบุรายละเอียด');
+    const current=prompt('ยอดรวมใหม่ (บาท) กรุณากรอกตัวเลขมากกว่า 0',String(originalAmount));
+    if(current===null)return;
+    const cleaned=String(current).trim();
+    // Do not use Number('') because it silently converts a blank to zero.
+    if(!/^(?:0|[1-9]\d{0,8})(?:\.\d{1,2})?$/.test(cleaned))
+      return alert('กรุณากรอกยอดเงินเป็นตัวเลข เช่น 85 หรือ 85.50 (ไม่เว้นว่าง)');
+    const subtotal=Number(cleaned);
+    if(!Number.isFinite(subtotal)||subtotal<=0)
+      return alert('ยอดใหม่ต้องมากกว่า 0 บาท หากต้องการยกเลิกรายการให้ใช้เมนูยกเลิกออเดอร์');
+    if(!confirm(`ยืนยันเสนอแก้ไขออเดอร์\nยอดเดิม ${money(originalAmount)} บาท\nยอดใหม่ ${money(subtotal)} บาท\n\nส่งให้ลูกค้าตรวจสอบหรือไม่?`))return;
+    const {data,error}=await db.rpc('market_shop_propose_order_revision',{
+      p_order_id:orderId,p_revision_note:note.trim(),p_revision_subtotal:subtotal
+    });
+    if(error)return alert('เสนอแก้ไขไม่สำเร็จ: '+error.message);
+    const {data:after,error:verifyErr}=await db.from('market_orders')
+      .select('status,revision_subtotal').eq('id',orderId).maybeSingle();
+    if(verifyErr||!after||after.status!=='awaiting_customer_confirmation'||
+       Math.abs(Number(after.revision_subtotal)-subtotal)>0.001){
+      alert('ระบบรับคำขอแล้ว แต่ยอดเสนอในฐานข้อมูลไม่ตรง กรุณาหยุดรายการนี้และแจ้งผู้ดูแลระบบ (อย่าส่งให้ลูกค้าชำระเงิน)');
+      return;
+    }
+    sendOrderPush('revision_requested',{order_id:orderId});
+    alert(`ส่งรายการให้ลูกค้ายืนยันแล้ว ยอดใหม่ ${money(subtotal)} บาท`);
+    (document.getElementById('sellerOrdersOnly')?openSellerOrders:openSellerShop)(data?.shop_id||document.getElementById('sellerShopId')?.value);
   }
   async function customerConfirmRevision(orderId){
-    if(!confirm('ยืนยันรายการและยอดใหม่ที่ร้านเสนอ? หลังยืนยันจึงจะสามารถชำระเงินได้'))return;const {data,error}=await db.rpc('market_customer_confirm_order_revision',{p_order_id:orderId});if(error)return alert(error.message);sendOrderPush('revision_confirmed',{order_id:orderId});alert('ยืนยันรายการใหม่แล้ว สามารถชำระเงินได้');guideCustomerFromOrder(orderId,'ร้านปรับรายการเรียบร้อยแล้ว · ขั้นต่อไปชำระเงินร้านนี้');
+    if(!session)return requireLogin();
+    const {data:before,error:readErr}=await db.from('market_orders')
+      .select('status,subtotal,revision_subtotal,revision_note').eq('id',orderId).maybeSingle();
+    if(readErr||!before)return alert('ไม่สามารถตรวจยอดที่ร้านเสนอได้ กรุณาลองใหม่');
+    if(before.status!=='awaiting_customer_confirmation')return alert('สถานะรายการเปลี่ยนแล้ว กรุณาเปิดออเดอร์ใหม่');
+    const amount=Number(before.revision_subtotal);
+    if(before.revision_subtotal===null||before.revision_subtotal===undefined||
+       !Number.isFinite(amount)||amount<=0){
+      return alert('⚠️ ยอดใหม่ไม่ถูกต้อง (0 บาทหรือไม่พบยอด) ระบบจึงระงับการยืนยัน กรุณาแจ้งร้านค้าและผู้ดูแลระบบ');
+    }
+    if(!confirm(`ร้านเสนอแก้ไขรายการ\n${before.revision_note||''}\n\nยอดใหม่ ${money(amount)} บาท\n\nยืนยันยอดนี้หรือไม่?`))return;
+    const {error}=await db.rpc('market_customer_confirm_order_revision',{p_order_id:orderId});
+    if(error)return alert('ยืนยันรายการไม่สำเร็จ: '+error.message);
+    // A successful RPC response alone cannot establish that the money was saved correctly.
+    const {data:after,error:verifyErr}=await db.from('market_orders')
+      .select('status,subtotal,revision_confirmed_at').eq('id',orderId).maybeSingle();
+    if(verifyErr||!after||!after.revision_confirmed_at||
+       !Number.isFinite(Number(after.subtotal))||Math.abs(Number(after.subtotal)-amount)>0.001){
+      alert('⚠️ พบความผิดปกติของยอดหลังยืนยัน กรุณาอย่าเพิ่งชำระเงินหรือดำเนินการต่อ และแจ้งผู้ดูแลระบบทันที');
+      return;
+    }
+    sendOrderPush('revision_confirmed',{order_id:orderId});
+    alert(`ยืนยันรายการสำเร็จ ยอดชำระ ${money(amount)} บาท`);
+    guideCustomerFromOrder(orderId,'ร้านปรับรายการเรียบร้อยแล้ว · ขั้นต่อไปชำระเงินร้านนี้');
   }
   async function customerCancelShopOrder(orderId){
     const reason=prompt('เหตุผลที่ต้องการยกเลิกร้านนี้ (ไม่บังคับ)','');if(reason===null)return;if(!confirm('ยืนยันยกเลิกเฉพาะออเดอร์ของร้านนี้? ร้านอื่นในชุดยังดำเนินการต่อ'))return;const {data,error}=await db.rpc('market_customer_cancel_order',{p_order_id:orderId,p_reason:reason||null});if(error)return alert(error.message);sendOrderPush('order_cancelled',{order_id:orderId});
