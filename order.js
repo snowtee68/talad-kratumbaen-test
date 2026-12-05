@@ -104,7 +104,7 @@
         }catch(err){console.warn('Notification deep link:',err?.message||err)}
       });
     }
-    db.auth.onAuthStateChange(async(_e,s)=>{session=s;renderNavState();applyOrderAccess();stopOrderNotifications();if(canUseOrders()){await refreshProductShops();decorateShopCards();startOrderNotifications();await openOrderDeepLink();}});
+    db.auth.onAuthStateChange(async(_e,s)=>{session=s;void syncSellerScreenAwake();renderNavState();applyOrderAccess();stopOrderNotifications();if(canUseOrders()){await refreshProductShops();decorateShopCards();startOrderNotifications();await openOrderDeepLink();}});
     if(canUseOrders()){await refreshProductShops();decorateShopCards();startOrderNotifications();await openOrderDeepLink();}
     new MutationObserver(()=>{if(canUseOrders())decorateShopCards();attachCartToBottomNav();}).observe(document.body,{childList:true,subtree:true});
   }
@@ -705,6 +705,96 @@ if(e.target.closest('#showDeliveryFareInfoBtn'))return showDeliveryFareInfo(fals
     });
     document.addEventListener('change',e=>{if(e.target.id==='coProvince')return provinceChanged();if(e.target.id==='coDistrict')return districtChanged();if(e.target.id==='coSubdistrict')return subdistrictChanged();const el=e.target.closest('[data-draft-field]');if(el)draftFieldChanged(el);if(e.target.closest('[data-option-value]'))updateCustomProductTotal();const df=e.target.closest('#orderDateFilter');if(df){orderDateFilter=df.value;customerOrderPage=1;sellerOrderPage=1;const sid=document.getElementById('sellerShopId')?.value;if(sid)(document.getElementById('sellerOrdersOnly')?openSellerOrders(sid):openSellerShop(sid));else renderHubTab('customer');}});
   }
+
+// SELLER_SCREEN_AWAKE_AUTO_20261205
+// Automatically keep the screen awake ONLY on the authenticated seller order list.
+// Does not change order/payment/rider/push/ORS flows; unsupported devices fall back
+// to their normal OS screen timeout. Wake Lock never bypasses a manual device lock.
+let sellerScreenWakeSentinel=null;
+let sellerScreenWakePending=null;
+let sellerScreenWakeRevision=0;
+let sellerScreenWakeError='';
+let sellerScreenWakeRetryAfter=0;
+
+function sellerOrdersAreForeground(){
+  const modal=document.getElementById('marketOrderModal');
+  return !!(session?.user?.id&&modal&&!modal.classList.contains('hidden')&&
+    document.getElementById('sellerOrdersOnly')&&document.visibilityState==='visible');
+}
+function sellerWakeStatusText(){
+  if(!navigator.wakeLock?.request)return 'อุปกรณ์นี้ไม่รองรับการเปิดหน้าจอค้างอัตโนมัติ';
+  if(sellerScreenWakeSentinel&&!sellerScreenWakeSentinel.released)return '✅ หน้าจอจะไม่ดับอัตโนมัติขณะเปิดหน้านี้';
+  if(sellerScreenWakePending)return '⏳ กำลังเปิดโหมดหน้าจอไม่ดับ...';
+  if(sellerScreenWakeError)return '⚠️ ไม่สามารถเปิดหน้าจอค้างได้: '+sellerScreenWakeError;
+  return '🔆 ระบบจะเปิดหน้าจอค้างอัตโนมัติเมื่ออุปกรณ์อนุญาต';
+}
+function renderSellerWakeHint(){
+  const el=document.getElementById('sellerWakeAutoStatus');
+  if(el)el.textContent=sellerWakeStatusText();
+}
+async function releaseSellerScreenAwake(){
+  // Invalidate any in-flight request so an old response cannot restore a wake lock.
+  sellerScreenWakeRevision++;
+  const previous=sellerScreenWakeSentinel;
+  sellerScreenWakeSentinel=null;
+  renderSellerWakeHint();
+  if(previous&&!previous.released){
+    try{await previous.release();}catch(_e){}
+  }
+}
+async function syncSellerScreenAwake(){
+  if(!sellerOrdersAreForeground()){
+    // Avoid bumping revision on every unrelated visibility event while request absent.
+    if(sellerScreenWakeSentinel||sellerScreenWakePending)void releaseSellerScreenAwake();
+    return;
+  }
+  if(!navigator.wakeLock?.request){renderSellerWakeHint();return;}
+  if(sellerScreenWakeSentinel&&!sellerScreenWakeSentinel.released){renderSellerWakeHint();return;}
+  if(sellerScreenWakePending){renderSellerWakeHint();return;}
+  if(Date.now()<sellerScreenWakeRetryAfter){renderSellerWakeHint();return;}
+
+  const revision=sellerScreenWakeRevision;
+  const task=navigator.wakeLock.request('screen');
+  sellerScreenWakePending=task;
+  renderSellerWakeHint();
+  try{
+    const sentinel=await task;
+    if(revision!==sellerScreenWakeRevision||!sellerOrdersAreForeground()){
+      try{await sentinel.release();}catch(_e){}
+      return;
+    }
+    sellerScreenWakeSentinel=sentinel;
+    sellerScreenWakeError='';
+    sentinel.addEventListener('release',()=>{
+      if(sellerScreenWakeSentinel===sentinel)sellerScreenWakeSentinel=null;
+      renderSellerWakeHint();
+      // No unbounded auto-retry here; resume on next visibility/user interaction.
+    });
+  }catch(err){
+    sellerScreenWakeError=err?.name==='NotAllowedError'?'อุปกรณ์หรือโหมดประหยัดพลังงานไม่อนุญาต':String(err?.message||err);
+    sellerScreenWakeRetryAfter=Date.now()+5000;
+    console.warn('Seller auto Screen Wake Lock:',err?.message||err);
+  }finally{
+    if(sellerScreenWakePending===task)sellerScreenWakePending=null;
+    renderSellerWakeHint();
+    // If the user left and came straight back during an in-flight request,
+    // try again under the new revision (not after an ordinary error).
+    if(revision!==sellerScreenWakeRevision&&sellerOrdersAreForeground()&&
+       !sellerScreenWakeSentinel&&Date.now()>=sellerScreenWakeRetryAfter){
+      void syncSellerScreenAwake();
+    }
+  }
+}
+document.addEventListener('visibilitychange',()=>{void syncSellerScreenAwake();});
+window.addEventListener('pagehide',()=>{void releaseSellerScreenAwake();});
+window.addEventListener('pageshow',()=>{void syncSellerScreenAwake();});
+document.addEventListener('pointerdown',()=>{
+  if(sellerOrdersAreForeground()&&!sellerScreenWakeSentinel)void syncSellerScreenAwake();
+},{capture:true});
+document.addEventListener('keydown',()=>{
+  if(sellerOrdersAreForeground()&&!sellerScreenWakeSentinel)void syncSellerScreenAwake();
+},{capture:true});
+
   function openModal(html,wide=false){
     const m=document.getElementById('marketOrderModal');
     if(!m)return;
@@ -716,6 +806,7 @@ if(e.target.closest('#showDeliveryFareInfoBtn'))return showDeliveryFareInfo(fals
     const isProductView=Boolean(body?.querySelector('.product-grid,[data-add-product],[data-product-category-filter]'));
     document.body.classList.toggle('market-order-product-view',isProductView);
     document.body.style.overflow='hidden';
+    void syncSellerScreenAwake();
   }
   function closeModal(){
     document.getElementById('marketOrderModal')?.classList.add('hidden');
@@ -723,6 +814,7 @@ if(e.target.closest('#showDeliveryFareInfoBtn'))return showDeliveryFareInfo(fals
     document.body.classList.remove('market-order-product-view');
     const baseModalOpen=Boolean(document.querySelector('.modal:not(.hidden)'));
     document.body.style.overflow=baseModalOpen?'hidden':'';
+    void syncSellerScreenAwake();
   }
   function requireLogin(){alert('กรุณาเข้าสู่ระบบก่อนทำรายการ');document.getElementById('accountBtn')?.click();}
   function applyOrderAccess(){
@@ -2186,6 +2278,7 @@ if(e.target.closest('#showDeliveryFareInfoBtn'))return showDeliveryFareInfo(fals
         </div>
         <button type="button" class="mo-secondary seller-settings-link" data-seller-settings="${esc(shopId)}">⚙️ ตั้งค่าร้าน / สินค้า</button>
       </div>
+      <div class="mo-muted" id="sellerWakeAutoStatus" role="status" aria-live="polite" style="margin:7px 0 13px;font-size:12px">🔆 ระบบจะเปิดหน้าจอค้างอัตโนมัติเมื่ออุปกรณ์อนุญาต</div>
       <div id="sellerPushSettings" class="payment-card">
         <b>🔔 การแจ้งเตือนออเดอร์ร้าน</b>
         <div class="mo-muted" id="sellerPushStatus">กำลังตรวจสอบ...</div>
