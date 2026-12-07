@@ -1150,6 +1150,7 @@
     const modal=$(id);
     if(!modal)return;
     modal.classList.add('hidden');
+    if(id==='installAppModal')document.body.classList.remove('ktb-install-screen-active');
     syncModalBodyState();
   };
 
@@ -3878,6 +3879,13 @@
   }
 
   function closeVisibleModal(){
+    // Install instructions are opened on TOP of the shop, but installed earlier
+    // in the DOM. Back must close the topmost install screen, not the shop.
+    const install=$('installAppModal');
+    if(install&&!install.classList.contains('hidden')){
+      closeModal('installAppModal');
+      return true;
+    }
     const visible=[...document.querySelectorAll('.modal:not(.hidden)')].pop();
     if(!visible)return false;
     closeModal(visible.id);
@@ -4612,7 +4620,15 @@ function showInstallInstructions(html){
   const box = document.getElementById('installAppInstructions');
   const modal = document.getElementById('installAppModal');
   if(box) box.innerHTML = html;
-  if(modal) modal.classList.remove('hidden');
+  if(modal){
+    modal.classList.remove('hidden');
+    // Keep storefront open in the background; installation instructions always
+    // appear above it and the storefront cannot intercept taps.
+    document.body.classList.add('ktb-install-screen-active');
+    document.body.classList.add('market-modal-open');
+    document.body.style.overflow = 'hidden';
+    modal.querySelector('.close')?.focus({preventScroll:true});
+  }
 }
 
 window.addEventListener('beforeinstallprompt', (event) => {
