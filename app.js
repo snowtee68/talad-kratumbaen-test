@@ -2140,9 +2140,19 @@
       shop.grab_url?`<a class="detail-order grab" href="${esc(safeExternalUrl(shop.grab_url))}" target="_blank" rel="noopener noreferrer">สั่งผ่าน GrabFood</a>`:'',
       shop.shopeefood_url?`<a class="detail-order shopee" href="${esc(safeExternalUrl(shop.shopeefood_url))}" target="_blank" rel="noopener noreferrer">สั่งผ่าน ShopeeFood</a>`:''
     ].filter(Boolean).join('');
+    // Shared public shop links can be opened without a member account.
+    // Offer app installation only to shared-link visitors who are not already
+    // inside the native app or a standalone PWA. Do not hide normal shop actions.
+    const sharedShopVisit=new URLSearchParams(location.search).get('shop')===String(shop.id);
+    const installedWebApp=window.matchMedia?.('(display-mode: standalone)').matches||navigator.standalone===true;
+    const nativeMarketApp=Boolean(window.marketIsNativeApp?.()||window.Capacitor?.isNativePlatform?.());
+    const showSharedAppLink=sharedShopVisit&&!installedWebApp&&!nativeMarketApp;
     $('detailTitle').textContent=shop.name;
     $('detailSummary').innerHTML=`
-      <div id="detailFavoriteHolder" class="detail-favorite-holder">${favoriteButton(shop.id,'detail-favorite')}</div>
+      <div class="ktb-shared-shop-toprow">
+        <div id="detailFavoriteHolder" class="detail-favorite-holder">${favoriteButton(shop.id,'detail-favorite')}</div>
+        ${showSharedAppLink?'<button type="button" class="ktb-shared-shop-install" data-install-shared-shop aria-label="ดาวน์โหลดหรือติดตั้งแอปกระทุ่มแบนไปด้วยกัน">📲 โหลดแอป</button>':''}
+      </div>
       ${shop.cover_url?`<img class="detail-cover" src="${esc(shop.cover_url)}" alt="${esc(shop.name)}">`:''}
       <div class="detail-rating"><b>${rating.average?rating.average.toFixed(1):'ยังไม่มีคะแนน'}</b>
       <span>${rating.count?`${stars(rating.average)} (${rating.count} รีวิว)`:'เป็นคนแรกที่รีวิวร้านนี้'}</span></div>
@@ -2170,10 +2180,11 @@
   }
 
   function shopDirectUrl(shopId){
-    const u=new URL(window.location.href);
+    // Never share the current dashboard/checkout/auth URL or a Capacitor localhost
+    // origin. Always use the approved production public URL from this repo's CNAME.
+    // No seller_dashboard=1, admin_center, login, notification, or other query flags.
+    const u=new URL('https://xn--12ca0dlkcdj5coe8c9fxa0hzg3bzd0a.com/');
     u.searchParams.set('shop',String(shopId));
-    ['order','group','job','rider_job'].forEach(k=>u.searchParams.delete(k));
-    u.hash='';
     return u.toString();
   }
   async function copyShopDirectLink(shopId){
@@ -2217,7 +2228,8 @@
   }
   function browseOtherShops(){
     closeModal('shopDetailModal');
-    const u=new URL(window.location.href);u.searchParams.delete('shop');
+    const u=new URL(window.location.href);
+    ['shop','seller_dashboard','admin_center'].forEach(k=>u.searchParams.delete(k));
     history.replaceState({},'',u.pathname+(u.searchParams.toString()?`?${u.searchParams}`:'')+u.hash);
     document.getElementById('shops')?.scrollIntoView({behavior:'smooth',block:'start'});
   }
@@ -3181,11 +3193,11 @@
   // R8.5: Admin Center full-screen mode is opt-in only.
   // Normal storefront behavior remains untouched unless ?admin_center=1 is used.
   function isAdminCenterMode(){
-    try{return new URLSearchParams(window.location.search).get('admin_center')==='1';}
+    try{const p=new URLSearchParams(window.location.search);return !p.has('shop')&&p.get('admin_center')==='1';}
     catch(_err){return false;}
   }
   function isSellerDashboardMode(){
-    try{return new URLSearchParams(window.location.search).get('seller_dashboard')==='1';}
+    try{const p=new URLSearchParams(window.location.search);return !p.has('shop')&&p.get('seller_dashboard')==='1';}
     catch(_err){return false;}
   }
   function applyAdminCenterMode(){
@@ -4233,6 +4245,14 @@
         else if(text.includes('shopee')||clickedLink.classList.contains('shopee'))trackAnalytics('order_shopee_click',analyticsShopId);
         else if(clickedLink.classList.contains('order-btn')||clickedLink.classList.contains('detail-order'))trackAnalytics('order_click',analyticsShopId);
       }
+      const sharedInstallBtn=ev.target.closest('[data-install-shared-shop]');
+      if(sharedInstallBtn){
+        ev.preventDefault();
+        // Reuse the existing Android Play Store / iPhone Home Screen help dialog.
+        // Its modal is layered above the shop dialog without closing the shop.
+        document.getElementById('installAppBtn')?.click();
+        return;
+      }
       const shareBtn=ev.target.closest('[data-share-shop]');if(shareBtn){shareShopDirectLink(shareBtn.dataset.shareShop);return;}
       const copyBtn=ev.target.closest('[data-copy-shop-link]');if(copyBtn){copyShopDirectLink(copyBtn.dataset.copyShopLink);return;}
       if(ev.target.closest('[data-browse-other-shops]')){browseOtherShops();return;}
@@ -4290,7 +4310,7 @@
     // Show password reset immediately; do not wait for all marketplace queries.
     if(passwordRecoveryInProgress)void handleRecoveryLink();
     trackAnalytics('page_view');
-    try{await loadCategories();await loadReviewStats();await loadPromotions();await loadShopIndex();await loadPublicShops({reset:true});renderShops();renderRecommended();await refreshAuth();ensureCouponWalletUI();if(!passwordRecoveryInProgress){if(isSellerDashboardMode()&&!session)openModal('authModal');if(!isSellerDashboardMode()){await handleShopDirectLink();showMissionWelcomeOncePerRound().catch(()=>{});}}}
+    try{await loadCategories();await loadReviewStats();await loadPromotions();await loadShopIndex();await loadPublicShops({reset:true});renderShops();renderRecommended();await refreshAuth();ensureCouponWalletUI();if(!passwordRecoveryInProgress){if(isSellerDashboardMode()&&!session)openModal('authModal');if(!isSellerDashboardMode()){await handleShopDirectLink();if(!new URLSearchParams(location.search).has('shop'))showMissionWelcomeOncePerRound().catch(()=>{});}}}
     catch(err){console.error(err);showNotice('เกิดข้อผิดพลาด: '+err.message,true);}
     finally{document.documentElement.classList.remove('shop-link-pending');}
   }

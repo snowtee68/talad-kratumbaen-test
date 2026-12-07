@@ -4,7 +4,10 @@
 <head>
 <script>
 try {
-  if(new URLSearchParams(location.search).get('seller_dashboard')==='1'){
+  const entryParams=new URLSearchParams(location.search);
+  // A shared shop link always has priority over seller dashboard mode, even
+  // if it was created by an older version carrying ?seller_dashboard=1.
+  if(entryParams.get('seller_dashboard')==='1'&&!entryParams.has('shop')){
     document.documentElement.classList.add('seller-dashboard-route');
   }
 }catch(_e){}
@@ -33,6 +36,15 @@ html.seller-dashboard-route body.guest-session #sellerDashboardNav .seller-page-
 /* Shared-shop deep links: prevent displaying the homepage while the selected shop loads. */
 html.shop-link-pending body::before{content:'';position:fixed;inset:0;background:#fff;z-index:2147483645;}
 html.shop-link-pending body::after{content:attr(data-shop-welcome);text-align:center;padding:24px;box-sizing:border-box;overflow-wrap:anywhere;position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#a7161b;font:600 17px system-ui,sans-serif;z-index:2147483646;}
+</style>
+<style id="ktbSharedShopAppInstallStyle">
+/* Small, quiet install shortcut for guests opening a shared shop URL. */
+#shopDetailModal .ktb-shared-shop-toprow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;min-height:36px}
+#shopDetailModal .ktb-shared-shop-toprow #detailFavoriteHolder{min-width:0;flex:1 1 auto}
+#shopDetailModal .ktb-shared-shop-install{flex:0 0 auto;white-space:nowrap;padding:7px 11px;min-height:34px;border:1px solid #e3d5cd;border-radius:999px;background:#fff9f5;color:#755247;font:700 12px/1.4 Prompt,system-ui,sans-serif;box-shadow:none;cursor:pointer}
+#shopDetailModal .ktb-shared-shop-install:hover{background:#f5e9e2;border-color:#cbb3a4}
+#shopDetailModal .ktb-shared-shop-install:focus-visible{outline:2px solid #aa1723;outline-offset:2px}
+#installAppModal:not(.hidden){z-index:1400!important}
 </style>
 <script>
 try{if(new URLSearchParams(location.search).has('shop'))document.documentElement.classList.add('shop-link-pending');}catch(_e){}
@@ -792,7 +804,7 @@ if ('serviceWorker' in navigator) {
 }
 </script>
 <script src="native-push-bridge.js?v=0.5.22.147-R8.1-native-push-hardening"></script>
-<script src="app.js?v=ktb-rider-onboarding-20261207"></script>
+<script src="app.js?v=ktb-public-shop-share-app-20261207"></script>
 
 <nav class="unified-app-dock" aria-label="เมนูหลัก">
   <button type="button" data-dock-action="home" aria-label="หน้าหลัก">
@@ -817,7 +829,8 @@ if ('serviceWorker' in navigator) {
 document.addEventListener('click', function (event) {
   const home = event.target.closest('[data-dock-action="home"]');
   if (home) {
-    if(new URLSearchParams(location.search).get('seller_dashboard')==='1'){
+    const routeParams=new URLSearchParams(location.search);
+    if(routeParams.get('seller_dashboard')==='1'&&!routeParams.has('shop')){
       window.location.assign(window.location.pathname);
     } else {
       window.scrollTo({ top: 0, behavior: 'smooth' });
