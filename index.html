@@ -38,12 +38,11 @@ html.shop-link-pending body::before{content:'';position:fixed;inset:0;background
 html.shop-link-pending body::after{content:attr(data-shop-welcome);text-align:center;padding:24px;box-sizing:border-box;overflow-wrap:anywhere;position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#a7161b;font:600 17px system-ui,sans-serif;z-index:2147483646;}
 </style>
 <style id="ktbSharedShopAppInstallStyle">
-/* Compact storefront header: close + actions share ONE row. */
-#shopDetailModal .modal-card{padding-top:18px!important}
+/* Storefront order: compact close, centered shop title, photo, then actions. */
+#shopDetailModal .modal-card{padding-top:12px!important}
 #shopDetailModal .ktb-shop-header{
-  display:grid!important;grid-template-columns:36px minmax(0,1fr)!important;
-  align-items:center!important;gap:8px!important;
-  margin:0 0 9px!important;min-width:0!important;
+  display:flex!important;justify-content:flex-end!important;align-items:center!important;
+  min-height:36px!important;margin:0 0 1px!important;padding:0!important;
 }
 #shopDetailModal .ktb-shop-header>.close{
   position:static!important;inset:auto!important;transform:none!important;
@@ -55,17 +54,27 @@ html.shop-link-pending body::after{content:attr(data-shop-welcome);text-align:ce
   font:600 24px/1 system-ui,sans-serif!important;
   box-shadow:none!important;z-index:1!important;
 }
-#shopDetailModal .ktb-shared-shop-toprow{
-  display:flex!important;justify-content:flex-end!important;align-items:center!important;
-  flex-wrap:nowrap!important;gap:7px!important;
-  margin:0!important;padding:0!important;min-height:36px!important;
-  width:100%!important;min-width:0!important;max-width:100%!important;
+#shopDetailModal #detailTitle{
+  display:block!important;width:100%!important;max-width:100%!important;
+  margin:1px 0 12px!important;padding:0 8px!important;
+  text-align:center!important;color:#b51222!important;
+  font:800 clamp(22px,4.6vw,29px)/1.35 Prompt,system-ui,sans-serif!important;
+  letter-spacing:-.015em!important;white-space:normal!important;overflow-wrap:anywhere!important;
 }
-#shopDetailModal .ktb-shared-shop-toprow #detailFavoriteHolder{
+#shopDetailModal #detailSummary .detail-cover{
+  display:block!important;margin-bottom:0!important;
+}
+#shopDetailModal #detailSummary #shopDetailToolbar.ktb-shared-shop-toprow{
+  display:flex!important;justify-content:flex-end!important;align-items:center!important;
+  flex-wrap:wrap!important;gap:7px!important;
+  margin:9px 0 14px!important;padding:0!important;
+  min-height:36px!important;width:100%!important;min-width:0!important;max-width:100%!important;
+}
+#shopDetailModal #detailSummary #detailFavoriteHolder{
   display:flex!important;justify-content:flex-end!important;align-items:center!important;
   flex:0 1 auto!important;min-width:0!important;width:auto!important;margin:0!important;
 }
-#shopDetailModal .ktb-shared-shop-toprow #detailFavoriteHolder .detail-favorite{
+#shopDetailModal #detailSummary #detailFavoriteHolder .detail-favorite{
   width:auto!important;max-width:100%!important;min-width:0!important;
   padding:8px 10px!important;margin:0!important;
   border-radius:10px!important;white-space:nowrap!important;
@@ -82,23 +91,15 @@ html.shop-link-pending body::after{content:attr(data-shop-welcome);text-align:ce
   text-align:center!important;white-space:nowrap!important;
   box-shadow:0 2px 5px rgba(136,13,31,.14)!important;cursor:pointer!important;
 }
-#shopDetailModal #detailTitle{
-  display:block!important;width:100%!important;max-width:100%!important;
-  margin:4px 0 15px!important;padding:0 8px!important;
-  text-align:center!important;color:#b51222!important;
-  font:800 clamp(22px,4.6vw,29px)/1.35 Prompt,system-ui,sans-serif!important;
-  letter-spacing:-.015em!important;white-space:normal!important;overflow-wrap:anywhere!important;
-}
 #shopDetailModal .ktb-shared-shop-install:hover{background:#95101c!important}
 #shopDetailModal .ktb-shared-shop-install:focus-visible,
 #shopDetailModal .ktb-shop-header>.close:focus-visible{outline:3px solid #f6b4bd!important;outline-offset:2px!important}
 @media(max-width:380px){
   #shopDetailModal .modal-card{padding-left:14px!important;padding-right:14px!important}
-  #shopDetailModal .ktb-shop-header{grid-template-columns:32px minmax(0,1fr)!important;gap:5px!important}
   #shopDetailModal .ktb-shop-header>.close{width:32px!important;min-width:32px!important;height:32px!important}
-  #shopDetailModal .ktb-shared-shop-toprow{gap:4px!important}
-  #shopDetailModal .ktb-shared-shop-toprow #detailFavoriteHolder .detail-favorite{padding:7px 6px!important;font-size:10px!important}
-  #shopDetailModal .ktb-shared-shop-install{padding:7px 7px!important;font-size:10px!important}
+  #shopDetailModal #detailSummary #shopDetailToolbar.ktb-shared-shop-toprow{gap:5px!important}
+  #shopDetailModal #detailSummary #detailFavoriteHolder .detail-favorite{padding:7px 7px!important;font-size:10px!important}
+  #shopDetailModal .ktb-shared-shop-install{padding:7px 8px!important;font-size:10px!important}
 }
 /* Critical: responsive-ui forces all visible modals to z-index 30000 and
    shop detail occurs AFTER installAppModal in DOM. This modal must be HIGHER

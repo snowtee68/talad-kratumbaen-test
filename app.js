@@ -2149,12 +2149,17 @@
     const nativeMarketApp=Boolean(window.marketIsNativeApp?.()||window.Capacitor?.isNativePlatform?.());
     const showSharedAppLink=sharedShopVisit&&!installedWebApp&&!nativeMarketApp;
     $('detailTitle').textContent=shop.name;
-    // These buttons are rendered in their own toolbar ABOVE the store title.
-    // Do not duplicate them inside detailSummary (which follows the title).
+    // Render the actions once; move the same toolbar below the shop photo after summary is populated.
     $('shopDetailToolbar').innerHTML=`
       <div id="detailFavoriteHolder" class="detail-favorite-holder">${favoriteButton(shop.id,'detail-favorite')}</div>
       ${showSharedAppLink?'<button type="button" class="ktb-shared-shop-install" data-install-shared-shop aria-label="ดาวน์โหลดหรือติดตั้งแอปกระทุ่มแบนไปด้วยกัน">📲 โหลดแอป</button>':''}
     `;
+    // Return toolbar to its stable host before replacing detail content on another shop.
+    const existingShopToolbar=$('shopDetailToolbar');
+    const stableShopHeader=document.querySelector('#shopDetailModal .ktb-shop-header');
+    if(existingShopToolbar&&stableShopHeader&&existingShopToolbar.parentElement!==stableShopHeader){
+      stableShopHeader.appendChild(existingShopToolbar);
+    }
     $('detailSummary').innerHTML=`
       ${shop.cover_url?`<img class="detail-cover" src="${esc(shop.cover_url)}" alt="${esc(shop.name)}">`:''}
       <div class="detail-rating"><b>${rating.average?rating.average.toFixed(1):'ยังไม่มีคะแนน'}</b>
@@ -2173,6 +2178,15 @@
         <button type="button" data-browse-other-shops>🏪 ดูร้านอื่นในตลาด</button>
       </div>
     `;
+    // Move the actual toolbar directly BELOW the cover image; CSS alone cannot
+    // change its DOM order. Keep the same element/ID and delegated button events.
+    const shopToolbar=$('shopDetailToolbar');
+    const shopSummary=$('detailSummary');
+    const shopCover=shopSummary?.querySelector('.detail-cover');
+    if(shopToolbar&&shopSummary){
+      if(shopCover)shopCover.insertAdjacentElement('afterend',shopToolbar);
+      else shopSummary.prepend(shopToolbar);
+    }
     $('reviewShopId').value=shopId;
     $('reviewShopName').textContent=shop.name;
     closeModal('promotionDetailModal');
