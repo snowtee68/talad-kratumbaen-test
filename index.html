@@ -38,14 +38,14 @@ html.shop-link-pending body::before{content:'';position:fixed;inset:0;background
 html.shop-link-pending body::after{content:attr(data-shop-welcome);text-align:center;padding:24px;box-sizing:border-box;overflow-wrap:anywhere;position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#a7161b;font:600 17px system-ui,sans-serif;z-index:2147483646;}
 </style>
 <style id="ktbSharedShopAppInstallStyle">
-/* Favorite and red install shortcut: one compact, right-aligned group.
-   Keep native flow (no absolute positioning). On very narrow widths, allow
-   the buttons to wrap inside this row rather than overlap the shop title. */
+/* Actual markup order is: CLOSE, toolbar, CENTERED STORE TITLE, details.
+   Unlike the former CSS-only fix, both actions now sit above the store name.
+   Close button retains its own row so it never covers an action. */
 #shopDetailModal .ktb-shared-shop-toprow{
   display:flex!important;align-items:center!important;justify-content:flex-end!important;
   flex-wrap:wrap!important;gap:7px!important;
   width:100%!important;min-width:0!important;max-width:100%!important;
-  box-sizing:border-box!important;margin:0 0 10px!important;min-height:40px!important;
+  box-sizing:border-box!important;margin:36px 0 10px!important;min-height:40px!important;
 }
 #shopDetailModal .ktb-shared-shop-toprow #detailFavoriteHolder{
   display:flex!important;align-items:center!important;justify-content:flex-end!important;
@@ -67,6 +67,19 @@ html.shop-link-pending body::after{content:attr(data-shop-welcome);text-align:ce
   font:800 clamp(11px,3vw,13px)/1.35 Prompt,system-ui,sans-serif!important;
   text-align:center!important;white-space:nowrap!important;
   box-shadow:0 2px 6px rgba(136,13,31,.18)!important;cursor:pointer!important;
+}
+/* The shop name is prominent but does not compete with the red install CTA. */
+#shopDetailModal #detailTitle{
+  display:block!important;width:100%!important;max-width:100%!important;
+  margin:6px 0 16px!important;padding:0 7px!important;
+  text-align:center!important;color:#b51222!important;
+  font:800 clamp(22px,4.6vw,30px)/1.38 Prompt,system-ui,sans-serif!important;
+  letter-spacing:-.02em!important;white-space:normal!important;
+  overflow-wrap:anywhere!important;word-break:normal!important;
+}
+@media(max-width:760px){
+  #shopDetailModal .ktb-shared-shop-toprow{margin:0 0 10px!important}
+  #shopDetailModal #detailTitle{margin:6px 0 15px!important}
 }
 #shopDetailModal .ktb-shared-shop-install:hover{background:#95101c!important}
 #shopDetailModal .ktb-shared-shop-install:focus-visible{outline:3px solid #f6b4bd!important;outline-offset:2px!important}
@@ -781,7 +794,7 @@ body:not(.guest-session) .site-header #guestSignUpBtn{display:none!important}
 </div><button type="submit" class="primary submit">บันทึกข้อมูลร้าน</button></form></div></div>
 
 
-<div id="shopDetailModal" class="modal hidden"><div class="backdrop" data-close="shopDetailModal"></div><div class="modal-card"><button class="close" data-close="shopDetailModal">×</button><h2 id="detailTitle">รายละเอียดร้าน</h2><div id="detailSummary"></div><div class="review-head"><h3>รีวิวจากลูกค้า</h3><button id="openReviewBtn" class="primary">⭐ เขียนรีวิว</button></div><div id="reviewList" class="review-list"></div></div></div>
+<div id="shopDetailModal" class="modal hidden"><div class="backdrop" data-close="shopDetailModal"></div><div class="modal-card"><button class="close" data-close="shopDetailModal">×</button><div id="shopDetailToolbar" class="ktb-shared-shop-toprow" role="group" aria-label="การดำเนินการกับร้านค้า"></div><h2 id="detailTitle">รายละเอียดร้าน</h2><div id="detailSummary"></div><div class="review-head"><h3>รีวิวจากลูกค้า</h3><button id="openReviewBtn" class="primary">⭐ เขียนรีวิว</button></div><div id="reviewList" class="review-list"></div></div></div>
 
 <div id="reviewModal" class="modal hidden"><div class="backdrop" data-close="reviewModal"></div><div class="modal-card small"><button class="close" data-close="reviewModal">×</button><h2>รีวิว <span id="reviewShopName"></span></h2><div class="review-modal-existing"><h3>รีวิวจากลูกค้า</h3><div id="reviewModalList" class="review-list"><p>กำลังโหลดรีวิว...</p></div></div><hr class="review-modal-divider"><h3>เขียนรีวิวของคุณ</h3><p>แบ่งปันประสบการณ์จริงเพื่อช่วยคนในชุมชนตัดสินใจ</p><form id="reviewForm"><input id="reviewShopId" name="shop_id" type="hidden"><label>คะแนน<select name="rating" required><option value="5">★★★★★ 5 — ดีมาก</option><option value="4">★★★★☆ 4 — ดี</option><option value="3">★★★☆☆ 3 — ปานกลาง</option><option value="2">★★☆☆☆ 2 — ควรปรับปรุง</option><option value="1">★☆☆☆☆ 1 — ไม่พอใจ</option></select></label><label>ความคิดเห็น<textarea name="comment" rows="5" maxlength="1000" placeholder="เล่าถึงสินค้า บริการ บรรยากาศ หรือสิ่งที่ประทับใจ" required></textarea></label><button type="submit" class="primary submit">ส่งรีวิว</button></form></div></div>
 
@@ -847,7 +860,7 @@ if ('serviceWorker' in navigator) {
 }
 </script>
 <script src="native-push-bridge.js?v=0.5.22.147-R8.1-native-push-hardening"></script>
-<script src="app.js?v=ktb-shared-shop-red-install-front-20261207"></script>
+<script src="app.js?v=ktb-shop-toolbar-top-right-title-center-20261207"></script>
 
 <nav class="unified-app-dock" aria-label="เมนูหลัก">
   <button type="button" data-dock-action="home" aria-label="หน้าหลัก">

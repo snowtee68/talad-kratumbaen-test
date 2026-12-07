@@ -2149,11 +2149,13 @@
     const nativeMarketApp=Boolean(window.marketIsNativeApp?.()||window.Capacitor?.isNativePlatform?.());
     const showSharedAppLink=sharedShopVisit&&!installedWebApp&&!nativeMarketApp;
     $('detailTitle').textContent=shop.name;
+    // These buttons are rendered in their own toolbar ABOVE the store title.
+    // Do not duplicate them inside detailSummary (which follows the title).
+    $('shopDetailToolbar').innerHTML=`
+      <div id="detailFavoriteHolder" class="detail-favorite-holder">${favoriteButton(shop.id,'detail-favorite')}</div>
+      ${showSharedAppLink?'<button type="button" class="ktb-shared-shop-install" data-install-shared-shop aria-label="ดาวน์โหลดหรือติดตั้งแอปกระทุ่มแบนไปด้วยกัน">📲 โหลดแอป</button>':''}
+    `;
     $('detailSummary').innerHTML=`
-      <div class="ktb-shared-shop-toprow">
-        <div id="detailFavoriteHolder" class="detail-favorite-holder">${favoriteButton(shop.id,'detail-favorite')}</div>
-        ${showSharedAppLink?'<button type="button" class="ktb-shared-shop-install" data-install-shared-shop aria-label="ดาวน์โหลดหรือติดตั้งแอปกระทุ่มแบนไปด้วยกัน">📲 โหลดแอป</button>':''}
-      </div>
       ${shop.cover_url?`<img class="detail-cover" src="${esc(shop.cover_url)}" alt="${esc(shop.name)}">`:''}
       <div class="detail-rating"><b>${rating.average?rating.average.toFixed(1):'ยังไม่มีคะแนน'}</b>
       <span>${rating.count?`${stars(rating.average)} (${rating.count} รีวิว)`:'เป็นคนแรกที่รีวิวร้านนี้'}</span></div>
