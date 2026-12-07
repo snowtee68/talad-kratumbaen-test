@@ -89,15 +89,27 @@
   <section id="riderPanel" class="section hidden">
     <div class="section-head"><div><span class="eyebrow">สำหรับ Rider</span><h2>ศูนย์งาน Rider</h2></div></div>
 
+    <div id="riderLineJoinGuide" class="card hidden" style="margin-bottom:16px;border:1px solid #c9e6d2;background:#f6fff8;line-height:1.7">
+      <h3 style="margin:0 0 8px">📲 ขั้นตอนหลังส่งใบสมัคร Rider</h3>
+      <ol style="padding-left:24px;margin:6px 0 12px">
+        <li><b>เข้าร่วมกลุ่ม LINE Rider</b> ผ่านปุ่มด้านล่าง</li>
+        <li>แจ้งในกลุ่มว่า <b>“สมัคร Rider แล้ว”</b> พร้อมชื่อ–นามสกุลจริงที่ใช้สมัคร</li>
+        <li>รอ Admin ตรวจสอบ อนุมัติ และแจ้งนัดส่ง <b>สำเนาบัตรประจำตัวประชาชน</b> และ <b>สำเนาใบอนุญาตขับขี่</b></li>
+      </ol>
+      <a href="https://line.me/ti/g/_SPFfZMr37" target="_blank" rel="noopener noreferrer" class="primary" style="display:flex;justify-content:center;align-items:center;min-height:48px;text-decoration:none;background:#168243;color:#fff">💬 เข้าร่วมกลุ่ม LINE Rider</a>
+      <p class="muted" style="margin:9px 0 0">ส่งเอกสารให้เจ้าหน้าที่ตามนัดหมายโดยตรง ไม่ส่งรูปเอกสารส่วนตัวลงกลุ่ม LINE</p>
+    </div>
+
     <div id="riderRegisterCard" class="card hidden">
       <h3>สมัครเป็น Rider</h3>
       <div class="notice" style="line-height:1.65;margin-bottom:14px"><b>📋 ก่อนสมัครโปรดทราบ</b><br>เลือกกดรับงานได้ งานจะแสดงจุดรับ จุดส่ง ระยะทางและค่าจัดส่งก่อนรับ<br><b>ค่าจัดส่ง:</b> 0–2 กม. 25 บาท, เกิน 2 กม. เพิ่ม 10 บาททุก 2 กม., จุดรับร้านที่ 2 เป็นต้นไปเพิ่มจุดละ 10 บาท, สูงสุด 5 จุดรับและระยะทางรวมตามเส้นทางจริงไม่เกิน 5 กม.<br>ผู้จ่ายตามที่ระบุในงานชำระให้ Rider โดยตรง Rider รับผิดชอบค่าเดินทาง รถ อุปกรณ์ ความปลอดภัย และการส่งมอบสินค้า การเข้าร่วมไม่ใช่การเป็นพนักงานประจำและไม่รับประกันจำนวนงานหรือรายได้ขั้นต่ำ</div>
       <form id="riderForm" class="form-grid two">
-        <label>ชื่อที่แสดง<input name="display_name" required></label>
+        <label>ชื่อ–นามสกุลจริง (ใช้แสดงในแอป)<input name="display_name" type="text" autocomplete="name" maxlength="120" placeholder="เช่น สมชาย ใจดี" required><small class="muted">ต้องตรงกับเอกสาร ไม่ใช้ชื่อเล่น ชื่อนี้อาจแสดงแก่ร้านค้าและลูกค้าในงานจัดส่ง</small></label>
         <label>เบอร์โทร<input name="phone" required></label>
         <label>รถ / รุ่น<input name="vehicle_label" placeholder="เช่น Honda Wave สีแดง"></label>
         <label>ทะเบียนรถ<input name="plate" placeholder="เช่น 1กข 1234"></label>
         <label style="grid-column:1/-1"><input name="terms_consent" type="checkbox" required> ฉันอ่านและรับทราบรายละเอียดการรับงาน ค่าตอบแทน และความรับผิดชอบแล้ว</label>
+        <label style="grid-column:1/-1"><input name="line_ack" type="checkbox" required> ฉันรับทราบว่าหลังสมัครต้องเข้ากลุ่ม LINE Rider และแจ้งชื่อ–นามสกุลจริง เพื่อรออนุมัติและนัดส่งเอกสาร</label>
         <button class="primary" type="submit">ส่งใบสมัครเป็น Rider</button>
       </form>
       <p class="muted">เพื่อความปลอดภัย บัญชี Rider ต้องได้รับการอนุมัติจากผู้ดูแลระบบก่อนเริ่มรับงาน</p>
@@ -205,6 +217,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
-<script src="app.js?v=0.5.22.128"></script>
+<script src="app.js?v=0.5.22.128-rider-onboarding-20261207"></script>
 </body>
 </html>

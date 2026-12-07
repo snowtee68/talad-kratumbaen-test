@@ -309,10 +309,21 @@
     e.currentTarget.reset(); renderPickupStops(1); updateFare(); await loadMyJobs();
   }
 
+  // Same Rider full-name rule as the main application; Admin checks identity separately.
+  function normalizeRiderFullName(value){
+    const name=String(value||'').trim().replace(/\s+/gu,' ');
+    if(name.length<3||name.length>120)return null;
+    const parts=name.split(' ');
+    if(parts.length<2)return null;
+    const namePart=/^[\p{L}\p{M}]+(?:[-'’][\p{L}\p{M}]+)*$/u;
+    return parts.every(part=>namePart.test(part))?name:null;
+  }
+
   function renderRiderState(){
     $('#riderRegisterCard').classList.toggle('hidden',!!riderProfile);
     $('#riderStatusCard').classList.toggle('hidden',!riderProfile);
     const approved=riderProfile?.approval_status==='approved';
+    $('#riderLineJoinGuide')?.classList.toggle('hidden',approved);
     $('#riderWorkArea').classList.toggle('hidden',!approved);
     if(riderProfile){
       $('#riderName').textContent=riderProfile.display_name;
@@ -342,7 +353,26 @@
       :approved?'กดเปิดรับงานเพื่อรับการแจ้งเตือนเมื่อมีงานใหม่':'เปิดรับงานได้หลังผู้ดูแลระบบอนุมัติ';
   }
 
-  async function registerRider(e){e.preventDefault();const fd=new FormData(e.currentTarget);const {error}=await db.from('rider_profiles').insert({user_id:session.user.id,display_name:fd.get('display_name'),phone:fd.get('phone'),vehicle_label:fd.get('vehicle_label')||null,plate:fd.get('plate')||null});if(error)return alert(error.message);alert('ส่งใบสมัครเป็น Rider แล้ว รอผู้ดูแลระบบอนุมัติ');await refreshAuth()}
+  async function registerRider(e){
+    e.preventDefault();
+    if(!session?.user?.id)return alert('กรุณาเข้าสู่ระบบก่อนสมัคร Rider');
+    const fd=new FormData(e.currentTarget);
+    const name=normalizeRiderFullName(fd.get('display_name'));
+    if(!name)return alert('กรุณากรอกชื่อ–นามสกุลจริง เช่น สมชาย ใจดี (ไม่ใช้ชื่อเล่นหรือตัวเลข)');
+    if(fd.get('line_ack')!=='on')return alert('กรุณารับทราบขั้นตอนเข้ากลุ่ม LINE Rider ก่อนสมัคร');
+    const btn=e.currentTarget.querySelector('button[type="submit"]');
+    if(btn){btn.disabled=true;btn.textContent='กำลังส่งใบสมัคร...';}
+    try{
+      const {error}=await db.from('rider_profiles').insert({
+        user_id:session.user.id,display_name:name,phone:String(fd.get('phone')||'').trim(),
+        vehicle_label:fd.get('vehicle_label')||null,plate:fd.get('plate')||null
+      });
+      if(error)throw error;
+      alert('ส่งใบสมัคร Rider เรียบร้อยแล้ว\n\nกรุณากดเข้าร่วมกลุ่ม LINE Rider ในหน้านี้ และแจ้งชื่อ–นามสกุลจริงที่สมัคร รอการอนุมัติและนัดส่งเอกสาร');
+      await refreshAuth();
+    }catch(err){alert('ส่งใบสมัครไม่สำเร็จ: '+(err?.message||err));}
+    finally{if(btn){btn.disabled=false;btn.textContent='ส่งใบสมัครเป็น Rider';}}
+  }
   async function toggleOnline(){
     if(!riderProfile||riderProfile.approval_status!=='approved')return alert('บัญชี Rider ต้องได้รับการอนุมัติก่อนเปิดรับงาน');
     const online=!riderProfile.online;

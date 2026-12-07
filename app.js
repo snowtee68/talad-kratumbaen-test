@@ -179,14 +179,26 @@
     }
   }
 
+  // KTB_RIDER_FULL_NAME_20261207: display name for Rider = real first and last name.
+  // Format checks cannot prove legal identity; Admin still checks documents.
+  function normalizeRiderFullName(value){
+    const name=String(value||'').trim().replace(/\s+/gu,' ');
+    if(name.length<3||name.length>120)return null;
+    const parts=name.split(' ');
+    if(parts.length<2)return null;
+    const namePart=/^[\p{L}\p{M}]+(?:[-'’][\p{L}\p{M}]+)*$/u;
+    return parts.every(part=>namePart.test(part))?name:null;
+  }
+
   function fillRiderApplicationModal(){
-    const form=$('riderApplyForm'),status=$('riderApplyStatusBox'),approved=$('riderApprovedBox'),title=$('riderApplyTitle'),preInfo=$('riderPreApplyInfo');
+    const form=$('riderApplyForm'),status=$('riderApplyStatusBox'),approved=$('riderApprovedBox'),title=$('riderApplyTitle'),preInfo=$('riderPreApplyInfo'),lineGuide=$('riderLineJoinGuide');
     if(!form)return;
     const a=myRiderApplication;
     form.dataset.mode='apply';
     form.classList.add('hidden');
     preInfo?.classList.remove('hidden');
     approved?.classList.add('hidden');
+    lineGuide?.classList.remove('hidden');
 
     if(a){
       form.elements.rider_name.value=a.display_name||currentDisplayName()||'';
@@ -202,13 +214,14 @@
         [...form.elements].forEach(el=>el.disabled=true);
         form.querySelector('button[type=submit]').textContent='รอ Admin ตรวจสอบ';
       }else if(a.status==='approved'){
+        lineGuide?.classList.add('hidden');
         preInfo?.classList.add('hidden');
         if(title)title.textContent='🛵 งาน Rider';
         form.classList.add('hidden');
         approved?.classList.remove('hidden');
         const summary=$('riderApprovedProfileSummary');
         if(summary)summary.innerHTML=`
-          <div><span>ชื่อที่ใช้ติดต่อ</span><b>${esc(a.display_name||'-')}</b></div>
+          <div><span>ชื่อ–นามสกุลจริง</span><b>${esc(a.display_name||'-')}</b></div>
           <div><span>เบอร์โทร</span><b>${esc(a.phone||'-')}</b></div>
           <div><span>ทะเบียนรถ</span><b>${esc(a.vehicle_plate||'-')}</b></div>
         `;
@@ -236,7 +249,7 @@
       if(status)status.textContent='โปรดอ่านรายละเอียดให้ครบก่อนเปิดแบบฟอร์มสมัคร';
       [...form.elements].forEach(el=>el.disabled=false);
       form.reset();
-      form.elements.rider_name.value=currentDisplayName()||'';
+      form.elements.rider_name.value=normalizeRiderFullName(currentDisplayName())||'';
       form.querySelector('button[type=submit]').textContent='ส่งใบสมัครเป็น Rider';
     }
   }
@@ -789,6 +802,7 @@
     form.elements.vehicle_plate.value=a.vehicle_plate||'';
     if(form.elements.service_area_consent)form.elements.service_area_consent.checked=true;
     if(form.elements.rider_terms_consent)form.elements.rider_terms_consent.checked=true;
+    if(form.elements.rider_line_ack)form.elements.rider_line_ack.checked=true;
     if(title)title.textContent='✏️ แก้ไขข้อมูล Rider';
     if(status)status.innerHTML='สถานะ: <b>✅ อนุมัติแล้ว</b><br><small>การแก้ข้อมูลไม่ทำให้สิทธิ์การเป็น Rider หาย และไม่ต้องสมัครใหม่</small>';
     form.querySelector('button[type=submit]').textContent='💾 บันทึกข้อมูล Rider';
@@ -823,13 +837,15 @@
     ev.preventDefault();
     if(!db||!session)return openModal('authModal');
     const f=ev.currentTarget;
-    const name=String(f.elements.rider_name.value||'').trim();
+    const name=normalizeRiderFullName(f.elements.rider_name.value);
+    if(!name)return alert('กรุณากรอกชื่อ–นามสกุลจริงตามเอกสาร เช่น สมชาย ใจดี (ไม่ใช้ชื่อเล่น ชื่อร้าน หรือตัวเลข)');
     const phone=String(f.elements.rider_phone.value||'').trim();
     const areaConsent=Boolean(f.elements.service_area_consent?.checked);
     const termsConsent=Boolean(f.elements.rider_terms_consent?.checked);
+    const lineAck=Boolean(f.elements.rider_line_ack?.checked);
     const area='อำเภอกระทุ่มแบนและพื้นที่ใกล้เคียงตามที่ระบบกำหนด';
     const plate=String(f.elements.vehicle_plate.value||'').trim();
-    if(!name||!phone||!plate||!areaConsent||!termsConsent)return alert('กรุณากรอกข้อมูลให้ครบ และติ๊กรับทราบพื้นที่ให้บริการกับรายละเอียดการเป็น Rider');
+    if(!phone||!plate||!areaConsent||!termsConsent||!lineAck)return alert('กรุณากรอกข้อมูลให้ครบ และรับทราบพื้นที่ให้บริการ เงื่อนไข Rider และขั้นตอนเข้ากลุ่ม LINE');
     const btn=f.querySelector('button[type=submit]');
     btn.disabled=true;btn.textContent='กำลังส่งใบสมัคร...';
     try{
@@ -841,7 +857,7 @@
       if(error)throw error;
       await loadMyRiderApplication();
       fillRiderApplicationModal();
-      alert(editing?'บันทึกข้อมูล Rider เรียบร้อยแล้ว':'ส่งใบสมัครเป็น Rider แล้ว กรุณารอ Admin ตรวจสอบ');
+      alert(editing?'บันทึกชื่อ–นามสกุลจริงและข้อมูล Rider เรียบร้อยแล้ว':'ส่งใบสมัครเป็น Rider แล้ว\n\nขั้นตอนต่อไป: กดปุ่มเข้าร่วมกลุ่ม LINE Rider ในหน้านี้ แล้วแจ้งชื่อ–นามสกุลจริงที่สมัคร\nรอ Admin ตรวจสอบ อนุมัติ และแจ้งนัดหมายส่งเอกสาร 2 รายการ');
     }catch(err){
       alert('ส่งใบสมัครไม่สำเร็จ: '+(err?.message||err));
     }finally{
@@ -883,7 +899,7 @@
       note=prompt('เหตุผลที่ยังไม่อนุมัติ (ผู้สมัครจะเห็นข้อความนี้)')||'';
       if(note===null)return;
     }
-    if(!confirm(approve?'อนุมัติผู้สมัครคนนี้เป็น Rider ในระบบ?':'ยืนยันไม่อนุมัติคำขอนี้?'))return;
+    if(!confirm(approve?'ยืนยันตรวจสอบชื่อ–นามสกุลจริงและการแจ้งสมัครในกลุ่ม LINE แล้ว และจะประสานนัดหมายส่งสำเนาบัตรประชาชนกับสำเนาใบอนุญาตขับขี่\n\nอนุมัติ Rider คนนี้?':'ยืนยันไม่อนุมัติคำขอนี้?'))return;
     try{
       const {error}=await db.rpc('market_admin_decide_rider_application',{
         p_user_id:userId,p_approve:approve,p_admin_note:note
@@ -959,7 +975,8 @@
     ev.preventDefault();
     if(!db||profile?.role!=='admin')return alert('เฉพาะ Admin เท่านั้น');
     const f=ev.currentTarget,name=f.elements.rider_name.value.trim(),phone=f.elements.rider_phone.value.trim();
-    if(!name||!phone)return alert('กรอกชื่อและเบอร์โทร Rider ให้ครบ');
+    if(!normalizeRiderFullName(name))return alert('กรุณากรอกชื่อ–นามสกุลจริงของ Rider เช่น สมชาย ใจดี');
+    if(!phone)return alert('กรอกเบอร์โทร Rider ให้ครบ');
     try{
       const {error}=await db.rpc('market_admin_upsert_rider',{p_name:name,p_phone:phone});
       if(error)throw error;
