@@ -907,11 +907,13 @@ if ('serviceWorker' in navigator) {
   box.style.cssText = 'width:100%;flex:1 0 100%;border-top:1px solid #e9e0e0;margin-top:12px;padding-top:12px;font:13px/1.6 system-ui,sans-serif;';
   box.innerHTML = '<div style="display:flex;flex-wrap:wrap;gap:8px">'
     + '<button type="button" id="ktbPushCheckBtn" style="border:1px solid #aaa;border-radius:10px;padding:10px;background:white;color:#222;font-weight:700">🔎 ตรวจสอบ Push เครื่องนี้</button>'
+    + '<button type="button" id="ktbPushLocalTestBtn" style="border:1px solid #217347;border-radius:10px;padding:10px;background:#e8fff1;color:#12552e;font-weight:700">🔔 ทดสอบแจ้งเตือนใน iPhone</button>'
     + '<button type="button" id="ktbPushRepairBtn" style="border:0;border-radius:10px;padding:10px;background:#b51222;color:#fff;font-weight:700">🔧 สร้าง Push ใหม่เฉพาะเครื่องนี้</button>'
     + '</div><pre id="ktbPushDiagnosticOutput" style="white-space:pre-wrap;word-break:break-word;font:12px/1.65 ui-monospace,monospace;margin:10px 0 0;padding:10px;background:#f7f7f7;border-radius:10px">กดตรวจสอบก่อน แล้วจึงพิจารณาซ่อม</pre>';
   container.appendChild(box);
   const out = document.getElementById('ktbPushDiagnosticOutput');
   const checkBtn = document.getElementById('ktbPushCheckBtn');
+  const localTestBtn = document.getElementById('ktbPushLocalTestBtn');
   const repairBtn = document.getElementById('ktbPushRepairBtn');
   let busy = false;
   const set = (s) => { out.textContent = s; };
@@ -948,8 +950,27 @@ if ('serviceWorker' in navigator) {
   }
   async function execute(action) {
     if (busy) return;
-    busy=true;checkBtn.disabled=repairBtn.disabled=true;
+    busy=true;checkBtn.disabled=repairBtn.disabled=localTestBtn.disabled=true;
     try {
+      if(action==='local_test') {
+        if(!('Notification' in window) || Notification.permission !== 'granted') throw new Error('ยังไม่ได้รับสิทธิ์แจ้งเตือน');
+        if(!('serviceWorker' in navigator)) throw new Error('ไม่รองรับ Service Worker');
+        const reg = await navigator.serviceWorker.getRegistration('./') || await navigator.serviceWorker.getRegistration();
+        if(!reg?.active) throw new Error('ไม่พบ Service Worker ที่ active');
+        if(typeof reg.showNotification !== 'function') throw new Error('ไม่รองรับ showNotification');
+        const tag = 'ktb-ios-local-diagnostic-' + Date.now();
+        await reg.showNotification('ทดสอบแจ้งเตือน กระทุ่มแบนไปด้วยกัน', {
+          body:'นี่คือการทดสอบแจ้งเตือนใน iPhone โดยตรง ไม่ผ่าน Apple Push Server',
+          tag
+        });
+        const listed = typeof reg.getNotifications === 'function' ? await reg.getNotifications({tag}) : null;
+        set('✅ คำสั่ง showNotification สำเร็จ\n'+
+          'รายการแจ้งเตือนใน Service Worker: '+ (listed === null ? 'ตรวจไม่ได้' : listed.length) + '\n'+
+          'กรุณาตรวจศูนย์การแจ้งเตือน (Notification Center) บน iPhone ด้วย\n'+
+          'หมายเหตุ: ไม่เห็นแบนเนอร์ขณะเปิดแอป ไม่ได้แปลว่าการแจ้งเตือนล้มเหลวเสมอไป\n'+
+          'การทดสอบนี้ไม่ผ่าน Apple Push Server และไม่สร้าง/แก้ไข Subscription');
+        return;
+      }
       if(action==='repair') {
         if(!confirm('จะยกเลิก Push Subscription ในเครื่องนี้ แล้วลงทะเบียนใหม่เฉพาะเครื่องนี้ โดยไม่ลบข้อมูล Subscription เก่าบนเซิร์ฟเวอร์\n\nต้องการดำเนินการหรือไม่?')) return;
         if(typeof window.marketCreateFreshPushSubscription!=='function') throw new Error('ไม่พบฟังก์ชันสร้าง Push ใหม่ใน order.js');
@@ -961,9 +982,10 @@ if ('serviceWorker' in navigator) {
       await inspect();
     } catch (e) {
       set('❌ '+String(e?.message||e)+'\nหากเป็นการซ่อม อย่ากดซ้ำหลายครั้ง ส่งข้อความนี้มาให้ตรวจสอบ');
-    } finally {busy=false;checkBtn.disabled=repairBtn.disabled=false;}
+    } finally {busy=false;checkBtn.disabled=repairBtn.disabled=localTestBtn.disabled=false;}
   }
   checkBtn.addEventListener('click',()=>execute('check'));
+  localTestBtn.addEventListener('click',()=>execute('local_test'));
   repairBtn.addEventListener('click',()=>execute('repair'));
 })();
 </script>
