@@ -21,6 +21,8 @@
   // Read-only diagnostic; confirms which routing mode this tab is executing.
   window.KTB_ORS_CANARY_ACTIVE=ROAD_ROUTING_ENABLED;
   let session=null, productShopIds=new Set(), productOptionDraft=[], productSaveInProgress=false;
+  // Preserve the currently viewed shop menu when switching to product customization.
+  let shopMenuReturnState=null;
   let pendingOrderNotificationUrl=null,orderDeepLinkOpening=false;
   const ORDER_NOTIFY_KEY='talad_order_notify_v042';
   let orderNotifyTimer=null,orderNotifyRealtime=null,orderDeliveryRealtime=null,orderNotifyRealtimeDebounce=null,orderNotifyBusy=false,orderNotifyBaseline=false,orderNotifyAudioArmed=false,orderNotifySoundRepeatTimer=null;
@@ -592,7 +594,11 @@ if(e.target.closest('#showDeliveryFareInfoBtn'))return showDeliveryFareInfo(fals
     },true);
     document.getElementById('marketOrdersBtn')?.addEventListener('click',()=>{if(!session)return requireLogin();return openOrdersRoleHub();});
     document.addEventListener('click',e=>{
-      if(e.target.closest('[data-mo-close]'))return closeModal();
+      if(e.target.closest('[data-return-shop-menu]'))return restoreShopMenu();
+      if(e.target.closest('[data-mo-close]')){
+        if(document.getElementById('customProductId')&&shopMenuReturnState)return restoreShopMenu();
+        return closeModal();
+      }
       const orderBtn=e.target.closest('[data-market-order-shop]');
       if(orderBtn){
         e.preventDefault();
@@ -809,6 +815,7 @@ document.addEventListener('keydown',()=>{
     void syncSellerScreenAwake();
   }
   function closeModal(){
+    shopMenuReturnState=null;
     document.getElementById('marketOrderModal')?.classList.add('hidden');
     document.body.classList.remove('market-order-open');
     document.body.classList.remove('market-order-product-view');
@@ -998,7 +1005,7 @@ document.addEventListener('keydown',()=>{
     const catBar=visibleCats.length
       ? `<div class="product-category-tabs">${visibleCats.map((c,i)=>`<button class="${i===0?'active':''}" data-product-category-filter="${esc(c.id)}">${esc(c.name)}</button>`).join('')}${hasUncategorized?'<button data-product-category-filter="uncategorized">อื่น ๆ</button>':''}<button data-product-category-filter="all">ทั้งหมด</button></div>`
       : '';
-    openModal(`<h2 class="mo-title">${esc(shop?.name||'ร้านค้า')}</h2>${notice}${catBar}<div class="product-grid">${(products||[]).map(p=>{const sold=p.sale_status==='sold_out',can=av.ok&&p.sale_status==='available',cardCategory=String(p.category_id||'uncategorized'),showInitially=defaultCategory==='all'||cardCategory===defaultCategory;return `<article class="product-card" data-product-card-category="${esc(cardCategory)}"${showInitially?'':' style="display:none"'}>${p.image_url?`<img src="${esc(p.image_url)}" alt="${esc(p.name)}" loading="lazy" decoding="async">`:'<div style="aspect-ratio:4/3;background:#f3f3f3;display:grid;place-items:center;font-size:42px">🛍️</div>'}<div class="body"><h4>${esc(p.name)}</h4>${String(p.description||'').trim()?`<button type="button" class="product-detail-btn" data-product-detail="${esc(p.id)}">ⓘ รายละเอียด</button>`:''}<div class="price">${money(p.price)} บาท</div>${sold?'<div class="status-pill">หมดชั่วคราว</div>':''}<button ${can?`data-add-product="${esc(p.id)}"`:'disabled'}>${sold?'สินค้าหมด':av.ok?'+ ใส่ตะกร้า':esc(av.msg||'ยังไม่เปิดรับออเดอร์')}</button></div></article>`}).join('')||'<p>ร้านนี้ยังไม่มีสินค้าที่เปิดขาย</p>'}</div>`,true);
+    openModal(`<h2 class="mo-title">${esc(shop?.name||'ร้านค้า')}</h2>${notice}${catBar}<div class="product-grid" data-shop-menu-id="${esc(shopId)}">${(products||[]).map(p=>{const sold=p.sale_status==='sold_out',can=av.ok&&p.sale_status==='available',cardCategory=String(p.category_id||'uncategorized'),showInitially=defaultCategory==='all'||cardCategory===defaultCategory;return `<article class="product-card" data-product-card-category="${esc(cardCategory)}"${showInitially?'':' style="display:none"'}>${p.image_url?`<img src="${esc(p.image_url)}" alt="${esc(p.name)}" loading="lazy" decoding="async">`:'<div style="aspect-ratio:4/3;background:#f3f3f3;display:grid;place-items:center;font-size:42px">🛍️</div>'}<div class="body"><h4>${esc(p.name)}</h4>${String(p.description||'').trim()?`<button type="button" class="product-detail-btn" data-product-detail="${esc(p.id)}">ⓘ รายละเอียด</button>`:''}<div class="price">${money(p.price)} บาท</div>${sold?'<div class="status-pill">หมดชั่วคราว</div>':''}<button ${can?`data-add-product="${esc(p.id)}"`:'disabled'}>${sold?'สินค้าหมด':av.ok?'+ ใส่ตะกร้า':esc(av.msg||'ยังไม่เปิดรับออเดอร์')}</button></div></article>`}).join('')||'<p>ร้านนี้ยังไม่มีสินค้าที่เปิดขาย</p>'}</div>`,true);
   }
   async function showProductDetail(productId){
     const {data:p,error}=await db.from('market_products').select('id,name,description,price').eq('id',productId).maybeSingle();
@@ -1032,7 +1039,15 @@ document.addEventListener('keydown',()=>{
     if(gErr||vErr)return alert((gErr||vErr).message);
     const gs=(groups||[]).map(g=>({...g,values:(values||[]).filter(v=>String(v.group_id)===String(g.id))}));
     const optionsHtml=gs.map(g=>{const min=Math.max(Number(g.min_select||0),g.required?1:0),max=g.selection_type==='single'?1:Math.max(1,Number(g.max_select||1)),type=g.selection_type==='single'?'radio':'checkbox',name=`og_${g.id}`,helper=g.selection_type==='single'?(min>0?'ต้องเลือก 1 อย่าง':'เลือกได้ 1 อย่าง'):(min>0?`เลือก ${min}–${max} รายการ`:`เลือกได้สูงสุด ${max} รายการ`);return `<fieldset class="payment-card option-group" data-option-group="${g.id}" data-min="${min}" data-max="${max}" style="padding:0;overflow:hidden;border-radius:18px"><legend style="padding:0 14px"><b>${esc(g.name)}</b> <span class="status-pill">${helper}</span></legend><div class="mo-muted" style="padding:0 16px 10px">${helper}</div><div style="border-top:1px solid #eee">${g.values.map(v=>{const d=Number(v.price_delta||0);return `<label style="display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:12px;align-items:center;min-height:58px;padding:10px 16px;border-bottom:1px solid #eee;cursor:pointer"><input data-option-value type="${type}" name="${name}" value="${v.id}" data-group-id="${g.id}" data-group-name="${esc(g.name)}" data-value-name="${esc(v.name)}" data-price-delta="${d}" style="width:22px;height:22px;margin:0"><span style="font-weight:700;line-height:1.25">${esc(v.name)}</span><span style="font-weight:800;white-space:nowrap;${d?'color:#b51217':'color:#999'}">${d?`+${money(d)} บาท`:''}</span></label>`}).join('')||'<div class="warning-banner" style="margin:12px">กลุ่มนี้ยังไม่มีตัวเลือก กรุณาแจ้งร้าน</div>'}</div></fieldset>`}).join('');
-    openModal(`<input id="customProductId" type="hidden" value="${p.id}"><input id="customShopId" type="hidden" value="${p.shop_id}"><input id="customProductName" type="hidden" value="${esc(p.name)}"><input id="customShopName" type="hidden" value="${esc(p.shop?.name||'ร้านค้า')}"><input id="customBasePrice" type="hidden" value="${Number(p.price)}"><input id="customImageUrl" type="hidden" value="${esc(p.image_url||'')}"><input id="customProductQty" type="hidden" value="1"><h2 class="mo-title">${esc(p.name)}</h2><div class="price" style="font-size:22px;font-weight:800;margin-bottom:14px">เริ่มต้น ${money(p.price)} บาท</div>${optionsHtml}<label style="display:block;margin-top:14px"><b>หมายเหตุถึงร้าน</b> <span class="mo-muted">(ไม่บังคับ สูงสุด 200 ตัวอักษร)</span><textarea id="productLineNote" maxlength="200" rows="3" placeholder="เช่น ไม่ใส่ผัก / แยกน้ำ / หวานน้อยเป็นพิเศษ" style="margin-top:8px"></textarea></label><div style="display:grid;grid-template-columns:1fr auto;gap:16px;align-items:end;margin-top:16px;padding-top:14px;border-top:1px solid #eee"><div><b>จำนวน</b><div style="display:flex;align-items:center;gap:8px;margin-top:8px"><button type="button" id="customQtyMinus" class="mo-secondary" style="min-width:44px">−</button><b id="customQtyLabel" style="min-width:28px;text-align:center">1</b><button type="button" id="customQtyPlus" class="mo-secondary" style="min-width:44px">+</button></div></div><div style="text-align:right"><div class="mo-muted">รวม</div><div id="customProductTotal" style="font-size:22px;font-weight:900;color:#b51217">${money(p.price)} บาท</div></div></div><div class="mo-actions" style="margin-top:14px"><button id="confirmAddConfiguredProduct" class="mo-primary" style="width:100%;font-size:18px">🛒 + ใส่ตะกร้า</button></div>`,true);updateCustomProductTotal();
+    // Switching to the product configurator replaces the same modal's content.
+    // Keep the shop menu DOM and its scroll position for an immediate return.
+    const shopMenuBody=document.getElementById('marketOrderBody');
+    const shopMenuPanel=document.querySelector('#marketOrderModal .market-order-panel');
+    const visibleShopMenu=shopMenuBody?.querySelector('.product-grid[data-shop-menu-id]');
+    shopMenuReturnState=(visibleShopMenu && visibleShopMenu.dataset.shopMenuId===String(p.shop_id))
+      ? {shopId:String(p.shop_id),html:shopMenuBody.innerHTML,scrollTop:shopMenuPanel?.scrollTop||0}
+      : null;
+    openModal(`<input id="customProductId" type="hidden" value="${p.id}"><input id="customShopId" type="hidden" value="${p.shop_id}"><input id="customProductName" type="hidden" value="${esc(p.name)}"><input id="customShopName" type="hidden" value="${esc(p.shop?.name||'ร้านค้า')}"><input id="customBasePrice" type="hidden" value="${Number(p.price)}"><input id="customImageUrl" type="hidden" value="${esc(p.image_url||'')}"><input id="customProductQty" type="hidden" value="1">${shopMenuReturnState?'<button type="button" data-return-shop-menu style="display:inline-block;margin:0 0 12px;padding:9px 12px;border:1px solid #ddd;border-radius:10px;background:#fff;font-weight:750;cursor:pointer">← กลับไปเมนูร้าน</button>':''}<h2 class="mo-title">${esc(p.name)}</h2><div class="price" style="font-size:22px;font-weight:800;margin-bottom:14px">เริ่มต้น ${money(p.price)} บาท</div>${optionsHtml}<label style="display:block;margin-top:14px"><b>หมายเหตุถึงร้าน</b> <span class="mo-muted">(ไม่บังคับ สูงสุด 200 ตัวอักษร)</span><textarea id="productLineNote" maxlength="200" rows="3" placeholder="เช่น ไม่ใส่ผัก / แยกน้ำ / หวานน้อยเป็นพิเศษ" style="margin-top:8px"></textarea></label><div style="display:grid;grid-template-columns:1fr auto;gap:16px;align-items:end;margin-top:16px;padding-top:14px;border-top:1px solid #eee"><div><b>จำนวน</b><div style="display:flex;align-items:center;gap:8px;margin-top:8px"><button type="button" id="customQtyMinus" class="mo-secondary" style="min-width:44px">−</button><b id="customQtyLabel" style="min-width:28px;text-align:center">1</b><button type="button" id="customQtyPlus" class="mo-secondary" style="min-width:44px">+</button></div></div><div style="text-align:right"><div class="mo-muted">รวม</div><div id="customProductTotal" style="font-size:22px;font-weight:900;color:#b51217">${money(p.price)} บาท</div></div></div><div class="mo-actions" style="margin-top:14px"><button id="confirmAddConfiguredProduct" class="mo-primary" style="width:100%;font-size:18px">🛒 + ใส่ตะกร้า</button></div>`,true);updateCustomProductTotal();
   }
   function selectedCustomOptionTotal(){return [...document.querySelectorAll('[data-option-value]:checked')].reduce((s,el)=>s+Number(el.dataset.priceDelta||0),0);}
   function updateCustomProductTotal(){const base=Number(document.getElementById('customBasePrice')?.value||0),qty=Math.max(1,Number(document.getElementById('customProductQty')?.value||1)),total=(base+selectedCustomOptionTotal())*qty;const x=document.getElementById('customProductTotal');if(x)x.textContent=`${money(total)} บาท`;const q=document.getElementById('customQtyLabel');if(q)q.textContent=String(qty);}
@@ -1043,7 +1058,30 @@ document.addEventListener('keydown',()=>{
     const selected=[...document.querySelectorAll('[data-option-value]:checked')].map(el=>({group_id:el.dataset.groupId,group_name:el.dataset.groupName,value_id:el.value,value_name:el.dataset.valueName,price_delta:Number(el.dataset.priceDelta||0)}));
     const product_id=document.getElementById('customProductId').value,shop_id=document.getElementById('customShopId').value,name=document.getElementById('customProductName').value,shop_name=document.getElementById('customShopName').value,base_price=Number(document.getElementById('customBasePrice').value),image_url=document.getElementById('customImageUrl').value,note=String(document.getElementById('productLineNote')?.value||'').trim().slice(0,200),option_total=selected.reduce((s,x)=>s+x.price_delta,0),price=base_price+option_total,qty=Math.max(1,Math.min(99,Number(document.getElementById('customProductQty')?.value||1)));
     const signature=JSON.stringify([product_id,selected.map(x=>x.value_id).sort(),note]);let c=getCart(),found=c.find(x=>x.signature===signature);
-    if(found)found.qty+=qty;else c.push({line_id:uuid(),signature,product_id,shop_id,shop_name,name,base_price,option_total,price,image_url,selected_options:selected,note,qty});saveCart(c);closeModal();alert('เพิ่มลงตะกร้าแล้ว');
+    if(found)found.qty+=qty;else c.push({line_id:uuid(),signature,product_id,shop_id,shop_name,name,base_price,option_total,price,image_url,selected_options:selected,note,qty});saveCart(c);
+    if(shopMenuReturnState?.shopId===String(shop_id)&&restoreShopMenu()){
+      // A lightweight confirmation instead of an alert, so the user can keep browsing.
+      const notice=document.createElement('div');
+      notice.setAttribute('role','status');
+      notice.textContent='✓ เพิ่มลงตะกร้าแล้ว · เลือกสินค้าอื่นต่อได้';
+      notice.style.cssText='position:fixed;left:50%;bottom:max(100px,calc(85px + env(safe-area-inset-bottom)));transform:translateX(-50%);z-index:99999;background:#176b35;color:#fff;border-radius:12px;padding:12px 18px;box-shadow:0 5px 18px #0003;font-size:14px;font-weight:700;max-width:90vw;text-align:center;pointer-events:none';
+      document.body.appendChild(notice);
+      setTimeout(()=>notice.remove(),2200);
+    }else{
+      closeModal();alert('เพิ่มลงตะกร้าแล้ว');
+    }
+  }
+  function restoreShopMenu(){
+    const previousMenu=shopMenuReturnState;
+    shopMenuReturnState=null;
+    if(!previousMenu)return false;
+    openModal(previousMenu.html,true);
+    const panel=document.querySelector('#marketOrderModal .market-order-panel');
+    if(panel){
+      panel.scrollTop=previousMenu.scrollTop;
+      requestAnimationFrame(()=>{panel.scrollTop=previousMenu.scrollTop;});
+    }
+    return true;
   }
   function cartLineExtra(x){const opts=(x.selected_options||[]).map(o=>`${esc(o.group_name)}: ${esc(o.value_name)}${Number(o.price_delta||0)?` (+${money(o.price_delta)}฿)`:''}`).join(' · '),note=x.note?`<div class="mo-muted">📝 ${esc(x.note)}</div>`:'';return `${opts?`<div class="mo-muted">${opts}</div>`:''}${note}`;}
   function renderCart(){const groups=groupedCart(),total=getCart().reduce((s,x)=>s+Number(x.price||0)*x.qty,0);openModal(`<h2 class="mo-title">🛒 ตะกร้าของฉัน</h2><div class="mo-muted">ตะกร้าเดียว สั่งได้หลายร้าน ระบบจะแยกยอดเงินให้แต่ละร้านอัตโนมัติ</div>${groups.map(g=>`<section class="cart-shop"><div class="cart-shop-head">🏪 ${esc(g.shop_name)}</div>${g.items.map(x=>`<div class="cart-line"><div><b>${esc(x.name)}</b>${cartLineExtra(x)}<small>${money(x.price)} บาท × ${x.qty} = ${money(x.price*x.qty)} บาท</small></div><div class="qty-control"><button data-cart-qty="${x.line_id}" data-delta="-1">−</button><b>${x.qty}</b><button data-cart-qty="${x.line_id}" data-delta="1">+</button><button data-cart-remove="${x.line_id}" title="ลบ">🗑️</button></div></div>`).join('')}</section>`).join('')||'<p>ยังไม่มีสินค้าในตะกร้า</p>'}<div class="cart-total"><span>รวมค่าสินค้า</span><span>${money(total)} บาท</span></div>${groups.length?`<button id="goCheckoutBtn" class="mo-primary" style="width:100%">ดำเนินการสั่งซื้อ</button>`:''}`);}
