@@ -271,6 +271,18 @@ body:not(.guest-session) .site-header #guestSignUpBtn{display:none!important}
   body.guest-session .site-header .nav-actions .nav-label{font-size:13px}
   body.guest-session .site-header #addShopBtn{min-height:54px!important}
 }
+
+/* Business-tools link below original shortcuts; isolated CSS, no existing UI changes. */
+.ktb-business-tools-section{margin:10px 0 16px}
+.ktb-business-tools-link{display:flex;align-items:center;gap:12px;box-sizing:border-box;width:100%;min-height:76px;padding:12px 16px;background:#b91c1c;color:#fff!important;border-radius:16px;text-decoration:none!important;box-shadow:0 3px 10px rgba(145,29,29,.12)}
+.ktb-business-tools-logo{flex:0 0 46px;width:46px;height:46px;object-fit:cover;border-radius:11px;background:#fff}
+.ktb-business-tools-label{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;line-height:1.3}
+.ktb-business-tools-label strong{font-size:17px;font-weight:800;color:#fff}
+.ktb-business-tools-label small{font-size:12px;color:#fff;opacity:.94}
+.ktb-business-tools-arrow{font-size:23px;font-weight:700;color:#fff;line-height:1}
+.ktb-business-tools-link:focus-visible{outline:3px solid #1d4ed8;outline-offset:3px}
+@media(hover:hover){.ktb-business-tools-link:hover{background:#9f1616;transform:translateY(-1px)}}
+@media(max-width:430px){.ktb-business-tools-section{margin:8px 0 12px}.ktb-business-tools-link{min-height:70px;padding:10px 12px;gap:10px}.ktb-business-tools-label strong{font-size:16px}.ktb-business-tools-label small{font-size:11px}}
 </style>
 
 <link rel="stylesheet" href="responsive-ui-v0.5.22.70.css?v=0.5.22.133-r1">
@@ -542,6 +554,19 @@ body:not(.guest-session) .site-header #guestSignUpBtn{display:none!important}
       <button id="aboutProjectBtn" class="ghost header-shortcut about-project-btn" type="button" aria-label="เกี่ยวกับโครงการกระทุ่มแบนไปด้วยกัน"><span class="nav-ico">ℹ️</span><span class="nav-label">เกี่ยวกับเรา</span></button>
 </div></div></div>
 
+<!-- Independent business calculators: external website only; no app API or database calls. -->
+<section class="ktb-business-tools-section" aria-label="เครื่องมือคำนวณธุรกิจ">
+  <div class="container">
+    <a class="ktb-business-tools-link"
+       href="https://ktb-business-tools.together-green-ktb.workers.dev/"
+       target="_blank" rel="noopener noreferrer external"
+       aria-label="เปิดเว็บไซต์คิดเป็น ค้าขายเป็น เครื่องมือคำนวณธุรกิจฟรี ในแท็บใหม่">
+      <img class="ktb-business-tools-logo" src="icons/icon-192.png" width="46" height="46" alt="" loading="lazy" decoding="async">
+      <span class="ktb-business-tools-label"><strong>คิดเป็น ค้าขายเป็น</strong><small>61 เครื่องมือคำนวณธุรกิจ • ฟรี</small></span>
+      <span class="ktb-business-tools-arrow" aria-hidden="true">↗</span>
+    </a>
+  </div>
+</section>
 
 <section class="hero">
     <div class="container hero-grid">
