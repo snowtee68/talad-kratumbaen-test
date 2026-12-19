@@ -2204,8 +2204,15 @@
     u.searchParams.set('shop',String(shopId));
     return u.toString();
   }
+  function shopPreviewUrl(shopId){
+    // Share-only preview endpoint on an independent Cloudflare Worker.
+    // The original shopDirectUrl remains the canonical app deep link.
+    const u=new URL('https://ktb-shop-share.together-green-ktb.workers.dev/');
+    u.searchParams.set('shop',String(shopId));
+    return u.toString();
+  }
   async function copyShopDirectLink(shopId){
-    const url=shopDirectUrl(shopId);
+    const url=shopPreviewUrl(shopId);
     try{await navigator.clipboard.writeText(url);showNotice('คัดลอกลิงก์ร้านแล้ว');}
     catch(_e){prompt('คัดลอกลิงก์ร้านนี้',url);}
   }
@@ -2213,7 +2220,7 @@
     const shop=[...shops,...shopIndex].find(s=>String(s.id)===String(shopId));
     const title=shop?.name||'ร้านค้าในตลาดกระทุ่มแบน';
     const text=`ดูร้าน ${shop?.name||''} ในตลาดกระทุ่มแบน`;
-    const url=shopDirectUrl(shopId);
+    const url=shopPreviewUrl(shopId);
 
     // R8.8.9: Android production shell exposes this existing native bridge.
     // Calling it directly opens Android ACTION_SEND / Share Sheet and does not
