@@ -55,7 +55,9 @@
     if(document.getElementById('productShopId')||document.getElementById('optionProductShopId')){
       void returnToSellerSettings();return true;
     }
-    if(document.getElementById('sellerShopId')){
+    // An open seller Orders list is the top-level screen: X must close it.
+    // Only the seller Settings screen should navigate back to Orders.
+    if(document.getElementById('sellerShopId')&&!document.getElementById('sellerOrdersOnly')){
       void returnToSellerOrders();return true;
     }
     return false;
