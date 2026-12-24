@@ -510,6 +510,15 @@
       if(!relevant)return;
 
       const status=String(batch.status||'');
+      // Keep the seller's visible Rider status in sync with every delivery-stage update.
+      // Use the existing privacy-filtered seller detail RPC through openSellerOrders();
+      // never query buyer private details or change Rider/job state here.
+      if(sellerTarget&&document.getElementById('sellerOrdersOnly')){
+        const activeShopId=document.getElementById('sellerShopId')?.value||'';
+        if(String(activeShopId)===String(sellerTarget.shopId)){
+          scheduleRealtimeOrderRefresh({new:{}});
+        }
+      }
       // KTB_PRODUCTION_SELLER_READY_LIVE_R3: the seller screen may be open while Rider picks up.
       // Hide only linked orders' stale Ready buttons, then refresh seller data via the
       // existing debounced Realtime refresh. No additional sound or push is sent.
@@ -524,13 +533,6 @@
             btn.remove();
           });
         });
-        if(document.getElementById('sellerOrdersOnly')){
-          const activeShopId=document.getElementById('sellerShopId')?.value||'';
-          const sellerShopOfEvent=String(sellerTarget.shopId||'');
-          if(String(activeShopId)===sellerShopOfEvent){
-            scheduleRealtimeOrderRefresh({new:{id:sellerTarget.orderId}});
-          }
-        }
       }
       const deliveryStateKey=`market_delivery_notify_${session.user.id}_${batchId}`;
       let previousDeliveryState={};
@@ -726,6 +728,12 @@ if(e.target.closest('#showDeliveryFareInfoBtn'))return showDeliveryFareInfo(fals
       const cancelProblem=e.target.closest('[data-cancel-problem-shop]');if(cancelProblem)return customerCancelProblemShop(cancelProblem.dataset.cancelProblemShop);const proof=e.target.closest('[data-view-delivery-proof]');if(proof)return viewDeliveryProof(proof.dataset.viewDeliveryProof);const confirmDelivery=e.target.closest('[data-confirm-delivery]');if(confirmDelivery)return customerConfirmDelivery(confirmDelivery.dataset.confirmDelivery);const ship=e.target.closest('[data-create-delivery]');if(ship)return createDelivery(ship.dataset.createDelivery);
       const hubtab=e.target.closest('[data-hub-tab]');if(hubtab)return document.getElementById('hubContent')?renderHubTab(hubtab.dataset.hubTab):openAccountHub(hubtab.dataset.hubTab);
       const cot=e.target.closest('[data-customer-order-tab]');if(cot){customerOrderTab=cot.dataset.customerOrderTab;customerOrderPage=1;return renderHubTab('customer');}
+      const refreshRider=e.target.closest('[data-refresh-seller-rider]');
+      if(refreshRider){
+        e.preventDefault();
+        const sid=document.getElementById('sellerShopId')?.value;
+        return sid&&document.getElementById('sellerOrdersOnly')?openSellerOrders(sid,refreshRider.dataset.refreshSellerRider):null;
+      }
       const sot=e.target.closest('[data-seller-order-tab]');if(sot){sellerOrderTab=sot.dataset.sellerOrderTab;sellerOrderPage=1;const sid=document.getElementById('sellerShopId')?.value;return sid?(document.getElementById('sellerOrdersOnly')?openSellerOrders(sid):openSellerShop(sid)):null;}
       if(e.target.closest('#customerLoadMoreOrders')){customerOrderPage++;return renderHubTab('customer');}
       if(e.target.closest('#sellerLoadMoreOrders')){sellerOrderPage++;const sid=document.getElementById('sellerShopId')?.value;return sid?(document.getElementById('sellerOrdersOnly')?openSellerOrders(sid):openSellerShop(sid)):null;}
@@ -2515,13 +2523,31 @@ document.addEventListener('keydown',()=>{
       </section>`;
   }
   function renderOrderItem(i,withTotal=false){const opts=Array.isArray(i.options_json)?i.options_json:[],opt=opts.length?`<div class="mo-muted">${opts.map(o=>`${esc(o.group_name)}: ${esc(o.value_name)}${Number(o.price_delta||0)?` (+${money(o.price_delta)}฿)`:''}`).join(' · ')}</div>`:'',note=i.note?`<div class="mo-muted">📝 ${esc(i.note)}</div>`:'',total=withTotal?` = ${money(Number(i.unit_price)*i.qty)} บาท`:'';return `<div style="margin-bottom:7px"><b>${esc(i.product_name)} × ${i.qty}${total}</b>${opt}${note}</div>`;}
+  // Seller Rider status: always show a real delivery stage once payment is confirmed.
+  // The safe-details RPC remains the only source of the order's linked batches.
   function sellerOrderDeliveryInfo(o){
     if(o.group?.fulfillment_method==='pickup')return '';
-    const batch=(o.group?.batches||[]).filter(b=>b.status!=='cancelled').find(b=>(b.batch_orders||[]).some(x=>String(x.order_id)===String(o.id)));
-    if(!batch)return o.status==='ready'?`<div class="ready-banner">🛵 กำลังเตรียมสินค้า · ระบบเรียก Rider อัตโนมัติหลังยืนยันรับเงิน</div>`:'';
+    // Before payment there is no Rider dispatch, so don't imply that one exists.
+    const paymentConfirmed=!!o.paid_at||['preparing','ready'].includes(o.status);
+    const batches=o.group?.batches||[];
+    const linked=batches.filter(b=>(b.batch_orders||[]).some(x=>String(x.order_id)===String(o.id)));
+    const batch=linked.find(b=>b.status!=='cancelled')||linked[0]||null;
+    if(!batch){
+      if(!paymentConfirmed||o.status==='cancelled')return '';
+      return `<div class="delivery-track" role="status"><b>🛵 สถานะ Rider: รอระบบเรียกงาน / รอตรวจสอบงานจัดส่ง</b><div class="mo-muted">ร้านยืนยันรับเงินแล้ว · ถ้าเป็นออเดอร์หลายร้าน ระบบอาจรอร้านอื่นยืนยันรับเงินครบก่อนเรียก Rider</div><div class="mo-actions"><button type="button" class="mo-secondary" data-refresh-seller-rider="${esc(o.id)}">🔄 อัปเดตสถานะ Rider</button></div></div>`;
+    }
     const phone=batch.rider_phone||'',arrived=!!batch.delivery_arrived_at,done=batch.status==='completed',issue=batch.delivery_issue_status==='open';
-    const label=done?'ส่งสำเร็จ':arrived?'Rider ส่งมอบแล้ว · ระบบปิดงานภายใน 1 ชั่วโมง':deliveryBatchStatusText(batch.status);
-    return `<div class="delivery-track"><b>🛵 ${esc(label)}</b>${batch.rider_name||phone?`<div class="rider-contact"><b>Rider: ${esc(batch.rider_name||'ไม่ระบุชื่อ')}</b>${phone?` · ${esc(phone)} <a href="tel:${esc(phone)}">📞 โทรหา Rider</a>`:''}</div>`:`<div class="mo-muted">รอ Rider รับงาน</div>`}${batch.delivery_fee?`<div class="mo-muted">ค่าส่งประมาณ ${money(batch.delivery_fee)} บาท${batch.distance_km?` · ${Number(batch.distance_km).toFixed(1)} กม.`:''}</div>`:''}${batch.accepted_at?`<div class="mo-muted">รับงาน ${new Date(batch.accepted_at).toLocaleString('th-TH')}</div>`:''}${batch.delivery_arrived_at?`<div class="mo-muted">ถึงปลายทาง ${new Date(batch.delivery_arrived_at).toLocaleString('th-TH')}</div>`:''}${batch.customer_confirmed_at?`<div class="mo-muted">ลูกค้ายืนยันรับ ${new Date(batch.customer_confirmed_at).toLocaleString('th-TH')}</div>`:''}${issue?`<div class="warning-banner">⚠️ ลูกค้าแจ้งปัญหา: ${esc(batch.delivery_issue_note||'')}</div>`:''}${batch.proof_path&&!batch.proof_deleted_at?`<div class="mo-actions"><button class="mo-secondary" data-view-delivery-proof="${batch.id}">📷 ดูหลักฐานส่งมอบ</button></div>`:batch.proof_deleted_at?`<div class="mo-muted">📷 หลักฐานถูกลบตามนโยบายแล้ว</div>`:''}</div>`;
+    const label=batch.status==='cancelled'?'งาน Rider ยกเลิก · โปรดตรวจสอบ':done?'ส่งสำเร็จ':arrived?'Rider ส่งมอบแล้ว · ระบบปิดงานภายใน 1 ชั่วโมง':deliveryBatchStatusText(batch.status);
+    const awaitingRider=!batch.rider_name&&!phone&&!['completed','cancelled'].includes(batch.status);
+    const riderStage=String(batch.status||'');
+    const steps=[
+      {label:'รับงาน',done:['accepted','pickup_started','picked_up','delivering','completed'].includes(riderStage),active:['creating','waiting_rider'].includes(riderStage)},
+      {label:'รับสินค้า',done:['picked_up','delivering','completed'].includes(riderStage),active:riderStage==='pickup_started'},
+      {label:'กำลังส่ง',done:riderStage==='completed',active:['picked_up','delivering'].includes(riderStage)},
+      {label:'ส่งสำเร็จ',done:riderStage==='completed',active:arrived&&!done}
+    ];
+    const progress=batch.status==='cancelled'?'':`<div class="delivery-steps">${steps.map(step=>`<span class="${step.done?'done':step.active?'active':''}">${step.label}</span>`).join('')}</div>`;
+    return `<div class="delivery-track" role="status"><b>🛵 สถานะ Rider: ${esc(label)}</b>${progress}${batch.rider_name||phone?`<div class="rider-contact"><b>Rider: ${esc(batch.rider_name||'ไม่ระบุชื่อ')}</b>${phone?` · ${esc(phone)} <a href="tel:${esc(phone)}">📞 โทรหา Rider</a>`:''}</div>`:awaitingRider?`<div class="mo-muted">${batch.status==='creating'?'กำลังสร้างงานจัดส่ง': 'ยังไม่มี Rider รับงาน'}</div>`:''}${batch.delivery_fee?`<div class="mo-muted">ค่าส่งประมาณ ${money(batch.delivery_fee)} บาท${batch.distance_km?` · ${Number(batch.distance_km).toFixed(1)} กม.`:''}</div>`:''}${batch.accepted_at?`<div class="mo-muted">รับงาน ${new Date(batch.accepted_at).toLocaleString('th-TH')}</div>`:''}${batch.delivery_arrived_at?`<div class="mo-muted">ถึงปลายทาง ${new Date(batch.delivery_arrived_at).toLocaleString('th-TH')}</div>`:''}${batch.customer_confirmed_at?`<div class="mo-muted">ลูกค้ายืนยันรับ ${new Date(batch.customer_confirmed_at).toLocaleString('th-TH')}</div>`:''}${issue?`<div class="warning-banner">⚠️ ลูกค้าแจ้งปัญหา: ${esc(batch.delivery_issue_note||'')}</div>`:''}${batch.proof_path&&!batch.proof_deleted_at?`<div class="mo-actions"><button class="mo-secondary" data-view-delivery-proof="${batch.id}">📷 ดูหลักฐานส่งมอบ</button></div>`:batch.proof_deleted_at?`<div class="mo-muted">📷 หลักฐานถูกลบตามนโยบายแล้ว</div>`:''}<div class="mo-actions"><button type="button" class="mo-secondary" data-refresh-seller-rider="${esc(o.id)}">🔄 อัปเดตสถานะ Rider</button></div></div>`;
   }
   function sellerOrderCard(o){
     const rejectable=['pending_shop','awaiting_customer_confirmation','awaiting_payment','payment_review','preparing'].includes(o.status);let refund='';
