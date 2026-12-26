@@ -313,7 +313,9 @@
     // Seller-only alarm while this page is open. Customer status updates never call
     // this function, so buyers are not disturbed by a repeating sound.
     orderNotifySoundRepeatTimer=setInterval(()=>{
-      if(document.visibilityState==='visible'&&Number(orderNotifyState.activeSellerOrders||0)>0){
+      const modal=document.getElementById('marketOrderModal');
+      const sellerViewingOrders=Boolean(modal&&!modal.classList.contains('hidden')&&document.getElementById('sellerOrdersOnly'));
+      if(document.visibilityState==='visible'&&!sellerViewingOrders&&Number(orderNotifyState.activeSellerOrders||0)>0){
         playOrderNotificationSound();
       }
     },10000);
@@ -359,9 +361,10 @@
         const {data}=await db.from('market_orders').select('id,shop_id,status,created_at,updated_at,shop_response_due_at,payment_submitted_at,shop_viewed_at').in('shop_id',sellerIds).order('created_at',{ascending:false}).limit(100);
         sellerOrders=data||[];
       }
-      // Always keep the nav badge synced with real current seller orders.
-      // pending_shop = new order waiting for shop; payment_review = payment waiting for shop review.
-      orderNotifyState.activeSellerOrders=sellerOrders.filter(o=>['pending_shop','payment_review'].includes(o.status)).length;
+      // Include auto-accepted orders awaiting payment so their new-order sound
+      // can repeat. Opening the seller order page stops the alarm; confirming
+      // payment is NOT required to silence it.
+      orderNotifyState.activeSellerOrders=sellerOrders.filter(o=>['pending_shop','awaiting_payment','payment_review'].includes(o.status)).length;
       renderOrderNotifyBadge();
       if(orderNotifyState.activeSellerOrders===0)stopOrderSoundRepeat();
       {
@@ -398,11 +401,12 @@
       }
       if(!orderNotifyBaseline){
         orderNotifyBaseline=true;saveOrderNotifyState();
-        const unseenSellerActions=sellerOrders.filter(o=>['pending_shop','payment_review'].includes(o.status)&&!o.shop_viewed_at);
+        const unseenSellerActions=sellerOrders.filter(o=>['pending_shop','awaiting_payment','payment_review'].includes(o.status)&&!o.shop_viewed_at&&!orderNotifyState.viewed['seller:'+o.id]);
         if(unseenSellerActions.length){
           const paymentCount=unseenSellerActions.filter(o=>o.status==='payment_review').length;
-          const orderCount=unseenSellerActions.length-paymentCount;
-          const parts=[];if(orderCount)parts.push('ออเดอร์ใหม่ '+orderCount);if(paymentCount)parts.push('สลิปรอตรวจ '+paymentCount);
+          const orderCount=unseenSellerActions.filter(o=>o.status==='pending_shop').length;
+          const autoCount=unseenSellerActions.filter(o=>o.status==='awaiting_payment').length;
+          const parts=[];if(orderCount)parts.push('ออเดอร์ใหม่ '+orderCount);if(autoCount)parts.push('ออเดอร์รับอัตโนมัติ '+autoCount);if(paymentCount)parts.push('สลิปรอตรวจ '+paymentCount);
           const latest=unseenSellerActions[0];
           showOrderNotifyBanner('🔔 ร้านมีรายการรอตรวจ',parts.join(' · '),unseenSellerActions.length,{repeatSellerSound:true,target:latest?{role:'seller',orderId:latest.id,shopId:latest.shop_id}:null});
         }
